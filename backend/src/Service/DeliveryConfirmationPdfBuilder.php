@@ -288,8 +288,15 @@ class DeliveryConfirmationPdfBuilder
     {
         $parts = [];
         $neighbor = $order->getNeighborName();
+        $neighborHouse = $order->getNeighborHouseNumber();
         if (null !== $neighbor && '' !== $neighbor) {
-            $parts[] = 'Nachbar: '.$neighbor;
+            $neighborLine = 'Nachbar: '.$neighbor;
+            if (null !== $neighborHouse && '' !== $neighborHouse) {
+                $neighborLine .= ', Hausnummer: '.$neighborHouse;
+            }
+            $parts[] = $neighborLine;
+        } elseif (null !== $neighborHouse && '' !== $neighborHouse) {
+            $parts[] = 'Hausnummer Nachbar: '.$neighborHouse;
         }
         $comment = $order->getCourierComment();
         if (null !== $comment && '' !== $comment) {

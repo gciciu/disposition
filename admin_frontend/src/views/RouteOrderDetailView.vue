@@ -773,6 +773,12 @@ watch(
               </div>
               <div class="mt-1">{{ order.neighborName }}</div>
             </div>
+            <div v-if="order.neighborHouseNumber">
+              <div class="text-xs text-gray-500 uppercase">
+                {{ t('deliveryRoutes.neighborHouseNumber') }}
+              </div>
+              <div class="mt-1">{{ order.neighborHouseNumber }}</div>
+            </div>
             <div v-if="confirmationEmailLabel">
               <div class="text-xs text-gray-500 uppercase">
                 {{ t('deliveryRoutes.confirmationEmail') }}

@@ -13,6 +13,7 @@ export type DeliveryMethodChoice =
       method: "personal" | "left_on_site" | "neighbor" | "partial";
       proofType: ProofType;
       neighborName?: string;
+      neighborHouseNumber?: string;
     }
   | { method: "not_delivered" };
 
@@ -28,6 +29,7 @@ type Step = "method" | "neighbor" | "partialProof";
 /** Partial is inferred from unchecked products — no separate method button. */
 const step = ref<Step>(props.canPartial ? "partialProof" : "method");
 const neighborName = ref("");
+const neighborHouseNumber = ref("");
 const neighborError = ref("");
 
 const methods: Array<{
@@ -86,14 +88,20 @@ const onMethod = (id: (typeof methods)[number]["id"]) => {
 
 const confirmNeighbor = () => {
   const name = neighborName.value.trim();
+  const houseNumber = neighborHouseNumber.value.trim();
   if (!name) {
     neighborError.value = t("delivery.neighborRequired");
+    return;
+  }
+  if (!houseNumber) {
+    neighborError.value = t("delivery.neighborHouseRequired");
     return;
   }
   emit("select", {
     method: "neighbor",
     proofType: "signature",
     neighborName: name,
+    neighborHouseNumber: houseNumber,
   });
 };
 
@@ -146,6 +154,18 @@ const goBack = () => {
             type="text"
             autocomplete="name"
             :placeholder="t('delivery.neighborNamePlaceholder')"
+            @keydown.enter.prevent="confirmNeighbor"
+          />
+        </label>
+        <label class="sheet__field">
+          <span class="sheet__field-label">{{ t("delivery.neighborHouseNumber") }}</span>
+          <input
+            v-model="neighborHouseNumber"
+            class="sheet__input"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            :placeholder="t('delivery.neighborHouseNumberPlaceholder')"
             @keydown.enter.prevent="confirmNeighbor"
           />
         </label>

@@ -57,6 +57,7 @@ const pendingDeliveryMethod = ref<Exclude<DeliveryMethod, "not_delivered"> | nul
   null,
 );
 const pendingNeighborName = ref("");
+const pendingNeighborHouseNumber = ref("");
 const showSignature = ref(false);
 const showStartConfirm = ref(false);
 const showFinishConfirm = ref(false);
@@ -573,6 +574,7 @@ const openConfirm = (
   pendingCourierComment.value = courierComment;
   pendingDeliveryMethod.value = null;
   pendingNeighborName.value = "";
+  pendingNeighborHouseNumber.value = "";
   showSignature.value = false;
   confirmOrder.value = order;
 };
@@ -610,6 +612,7 @@ const resetPendingDelivery = () => {
   pendingCourierComment.value = "";
   pendingDeliveryMethod.value = null;
   pendingNeighborName.value = "";
+  pendingNeighborHouseNumber.value = "";
 };
 
 const closeConfirm = () => {
@@ -753,6 +756,7 @@ const sendAnnouncementEmail = async (order: RouteOrder, event?: Event) => {
 const beginProofCapture = (choice: Extract<DeliveryMethodChoice, { proofType: ProofType }>) => {
   pendingDeliveryMethod.value = choice.method;
   pendingNeighborName.value = choice.neighborName?.trim() ?? "";
+  pendingNeighborHouseNumber.value = choice.neighborHouseNumber?.trim() ?? "";
   if (choice.proofType === "photo") {
     photoInput.value?.click();
     return;
@@ -771,6 +775,7 @@ const onMethodChoice = (choice: DeliveryMethodChoice) => {
     showSignature.value = false;
     pendingDeliveryMethod.value = null;
     pendingNeighborName.value = "";
+    pendingNeighborHouseNumber.value = "";
     refuseOrder.value = order;
     return;
   }
@@ -813,6 +818,7 @@ const submitProof = async (
       pendingDeliveredIndexes.value,
       pendingCourierComment.value,
       pendingNeighborName.value || null,
+      pendingNeighborHouseNumber.value || null,
     );
     applyRouteMutation(data.order, data.route);
     resetPendingDelivery();

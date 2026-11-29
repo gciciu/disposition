@@ -386,9 +386,28 @@ const openStopMaps = async (event: Event) => {
           </li>
         </ul>
       </template>
+      <template v-if="order.deliveryMethod === 'neighbor' && (order.neighborName || order.neighborHouseNumber)">
+        <h2
+          class="product-panel__title"
+          :class="{ 'product-panel__title--accessory': Boolean(order.comments?.length) }"
+        >
+          {{ t("delivery.neighborTitle") }}
+        </h2>
+        <p v-if="order.neighborName" class="order-stop__comment-text">
+          {{ order.neighborName }}
+        </p>
+        <p v-if="order.neighborHouseNumber" class="order-stop__comment-text">
+          {{ t("delivery.neighborHouseNumber") }}: {{ order.neighborHouseNumber }}
+        </p>
+      </template>
       <h2
         class="product-panel__title"
-        :class="{ 'product-panel__title--accessory': Boolean(order.comments?.length) }"
+        :class="{
+          'product-panel__title--accessory':
+            Boolean(order.comments?.length) ||
+            (order.deliveryMethod === 'neighbor' &&
+              Boolean(order.neighborName || order.neighborHouseNumber)),
+        }"
       >
         {{ t("delivery.courierComment") }}
       </h2>

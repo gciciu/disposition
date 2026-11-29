@@ -354,6 +354,9 @@ class DriverRouteController extends AbstractController
 
             $courierComment = $this->parseCourierComment($request->request->get('courierComment'));
             $neighborName = $this->parseNeighborName($request->request->get('neighborName'));
+            $neighborHouseNumber = $this->parseNeighborName(
+                $request->request->get('neighborHouseNumber'),
+            );
 
             $updated = $this->proofService->completeWithProof(
                 $order,
@@ -363,6 +366,7 @@ class DriverRouteController extends AbstractController
                 $deliveredIndexes,
                 $courierComment,
                 $neighborName,
+                $neighborHouseNumber,
             );
 
             $this->maybeSendLeftOnSiteConfirmation($updated);

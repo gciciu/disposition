@@ -40,6 +40,8 @@ class RouteWeekListBuilder
                 $weeksMap[$key] = [
                     'weekStart' => $weekStart->format('Y-m-d'),
                     'weekEnd' => $weekEnd->format('Y-m-d'),
+                    'weekNumber' => (int) $weekStart->format('W'),
+                    'weekYear' => (int) $weekStart->format('o'),
                     'title' => '',
                     'routeCode' => null,
                     'courier' => [

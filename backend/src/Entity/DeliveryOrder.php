@@ -144,6 +144,10 @@ class DeliveryOrder
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $neighborName = null;
 
+    /** Neighbor house number when deliveryMethod is neighbor. */
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $neighborHouseNumber = null;
+
     /** Set when Lieferbestätigung email was sent (typically Abgestellt / left_on_site). */
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $confirmationEmailSentAt = null;
@@ -691,6 +695,35 @@ class DeliveryOrder
         return $this;
     }
 
+    public function getNeighborHouseNumber(): ?string
+    {
+        return $this->neighborHouseNumber;
+    }
+
+    public function setNeighborHouseNumber(?string $neighborHouseNumber): static
+    {
+        if (null === $neighborHouseNumber) {
+            $this->neighborHouseNumber = null;
+
+            return $this;
+        }
+
+        $trimmed = trim($neighborHouseNumber);
+        if ('' === $trimmed) {
+            $this->neighborHouseNumber = null;
+
+            return $this;
+        }
+
+        if (mb_strlen($trimmed) > 64) {
+            $trimmed = mb_substr($trimmed, 0, 64);
+        }
+
+        $this->neighborHouseNumber = $trimmed;
+
+        return $this;
+    }
+
     public function getConfirmationEmailSentAt(): ?\DateTimeImmutable
     {
         return $this->confirmationEmailSentAt;
@@ -891,6 +924,7 @@ class DeliveryOrder
      *     proofType: string|null,
      *     deliveryMethod: string|null,
      *     neighborName: string|null,
+     *     neighborHouseNumber: string|null,
      *     confirmationEmailSentAt: string|null,
      *     announcementEmailSentAt: string|null,
      *     hasProof: bool,
@@ -935,6 +969,7 @@ class DeliveryOrder
             'proofType' => $this->proofType?->value,
             'deliveryMethod' => $this->deliveryMethod?->value,
             'neighborName' => $this->neighborName,
+            'neighborHouseNumber' => $this->neighborHouseNumber,
             'confirmationEmailSentAt' => $this->confirmationEmailSentAt?->format(\DateTimeInterface::ATOM),
             'announcementEmailSentAt' => $this->announcementEmailSentAt?->format(\DateTimeInterface::ATOM),
             'hasProof' => $this->hasProof(),

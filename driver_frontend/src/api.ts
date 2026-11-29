@@ -420,6 +420,7 @@ export type RouteOrder = {
   proofType: ProofType | null;
   deliveryMethod?: DeliveryMethod | null;
   neighborName?: string | null;
+  neighborHouseNumber?: string | null;
   confirmationEmailSentAt?: string | null;
   announcementEmailSentAt?: string | null;
   hasProof: boolean;
@@ -482,6 +483,7 @@ export function completeOrderRequest(
   deliveredProductIndexes?: number[],
   courierComment?: string | null,
   neighborName?: string | null,
+  neighborHouseNumber?: string | null,
 ) {
   const body = new FormData();
   body.append("deliveryMethod", deliveryMethod);
@@ -495,6 +497,9 @@ export function completeOrderRequest(
   }
   if (neighborName != null && neighborName.trim() !== "") {
     body.append("neighborName", neighborName.trim());
+  }
+  if (neighborHouseNumber != null && neighborHouseNumber.trim() !== "") {
+    body.append("neighborHouseNumber", neighborHouseNumber.trim());
   }
 
   return request<{ order: RouteOrder; route: RouteDetail }>(

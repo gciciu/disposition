@@ -44,6 +44,7 @@ class DeliveryProofService
         ?array $deliveredProductIndexes = null,
         ?string $courierComment = null,
         ?string $neighborName = null,
+        ?string $neighborHouseNumber = null,
     ): DeliveryOrder {
         if ($order->getStatus()->isFinal()) {
             throw new ConflictHttpException('Order is already completed');
@@ -64,6 +65,7 @@ class DeliveryProofService
         );
 
         $resolvedNeighbor = $this->resolveNeighborName($deliveryMethod, $neighborName);
+        $resolvedNeighborHouse = $this->resolveNeighborHouseNumber($deliveryMethod, $neighborHouseNumber);
 
         if (!$file->isValid()) {
             throw new BadRequestHttpException(sprintf('Proof upload failed: %s', $file->getErrorMessage()));
@@ -118,6 +120,7 @@ class DeliveryProofService
             ->setCompletedAt(new \DateTimeImmutable())
             ->setDeliveryMethod($deliveryMethod)
             ->setNeighborName($resolvedNeighbor)
+            ->setNeighborHouseNumber($resolvedNeighborHouse)
             ->setConfirmationEmailSentAt(null)
             ->setDeliveredProductIndexes($deliveredProductIndexes)
             ->setProofType($proofType)
@@ -149,6 +152,7 @@ class DeliveryProofService
             ->setCompletedAt(new \DateTimeImmutable())
             ->setDeliveryMethod(DeliveryMethod::NotDelivered)
             ->setNeighborName(null)
+            ->setNeighborHouseNumber(null)
             ->setConfirmationEmailSentAt(null)
             ->setDeliveredProductIndexes([])
             ->setProofType(null)
@@ -271,6 +275,22 @@ class DeliveryProofService
         $trimmed = null !== $neighborName ? trim($neighborName) : '';
         if ('' === $trimmed) {
             throw new BadRequestHttpException('neighborName is required for neighbor delivery');
+        }
+
+        return $trimmed;
+    }
+
+    private function resolveNeighborHouseNumber(
+        DeliveryMethod $deliveryMethod,
+        ?string $neighborHouseNumber,
+    ): ?string {
+        if (DeliveryMethod::Neighbor !== $deliveryMethod) {
+            return null;
+        }
+
+        $trimmed = null !== $neighborHouseNumber ? trim($neighborHouseNumber) : '';
+        if ('' === $trimmed) {
+            throw new BadRequestHttpException('neighborHouseNumber is required for neighbor delivery');
         }
 
         return $trimmed;

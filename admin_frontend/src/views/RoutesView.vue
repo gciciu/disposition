@@ -21,10 +21,14 @@ import SectionTitleLineWithButton from '@/components/SectionTitleLineWithButton.
 import BaseButton from '@/components/BaseButton.vue'
 import BaseButtons from '@/components/BaseButtons.vue'
 import BaseIcon from '@/components/BaseIcon.vue'
+import FormField from '@/components/FormField.vue'
+import FormControl from '@/components/FormControl.vue'
 import RouteWeekCard from '@/components/RouteWeekCard.vue'
 import RouteAssignModal from '@/components/RouteAssignModal.vue'
 import api, { showApiError } from '@/api.js'
 import { applyRouteListPatch, useRealtime } from '@/composables/useRealtime.js'
+
+const WEEK_FILTER_ALL = 'all'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -40,6 +44,61 @@ const deleteTarget = ref(null)
 const assignOpen = ref(false)
 const assignMode = ref('import')
 const assignRoute = ref(null)
+
+const formatYmd = (date) => {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+const parseYmd = (value) => {
+  const [y, m, d] = String(value).split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+const addDaysYmd = (value, days) => {
+  const date = parseYmd(value)
+  date.setDate(date.getDate() + days)
+  return formatYmd(date)
+}
+
+/** Monday (ISO) of the week containing `date`, as Y-m-d. */
+const mondayOf = (date = new Date()) => {
+  const day = date.getDay() // 0=Sun … 6=Sat
+  const offset = day === 0 ? -6 : 1 - day
+  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset)
+  return formatYmd(monday)
+}
+
+/** ISO-8601 week number for a Y-m-d date. */
+const isoWeekNumber = (ymd) => {
+  const date = parseYmd(ymd)
+  const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  const dayNum = utc.getUTCDay() || 7
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum)
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1))
+  return Math.ceil(((utc - yearStart) / 86400000 + 1) / 7)
+}
+
+const formatDisplayDate = (ymd) => {
+  if (!ymd) {
+    return '—'
+  }
+  const date = parseYmd(ymd)
+  const dd = String(date.getDate()).padStart(2, '0')
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  return `${dd}.${mm}`
+}
+
+const weekOptionLabel = (weekStart, weekEnd, weekNumber) =>
+  t('deliveryRoutes.weekFilterOption', {
+    week: String(weekNumber).padStart(2, '0'),
+    start: formatDisplayDate(weekStart),
+    end: formatDisplayDate(weekEnd),
+  })
+
+const selectedWeekStart = ref(mondayOf())
 
 const isDeleteModalActive = computed({
   get: () => !!deleteTarget.value,
@@ -75,8 +134,69 @@ const deleteModalBody = computed(() => {
   })
 })
 
+const weekFilterOptions = computed(() => {
+  const byStart = new Map()
+
+  for (const week of weeks.value) {
+    const weekStart = week?.weekStart
+    if (!weekStart || byStart.has(weekStart)) {
+      continue
+    }
+    const weekEnd = week.weekEnd || addDaysYmd(weekStart, 4)
+    const weekNumber = week.weekNumber ?? isoWeekNumber(weekStart)
+    byStart.set(weekStart, {
+      id: weekStart,
+      label: weekOptionLabel(weekStart, weekEnd, weekNumber),
+    })
+  }
+
+  const currentStart = mondayOf()
+  if (!byStart.has(currentStart)) {
+    const currentEnd = addDaysYmd(currentStart, 4)
+    byStart.set(currentStart, {
+      id: currentStart,
+      label: weekOptionLabel(currentStart, currentEnd, isoWeekNumber(currentStart)),
+    })
+  }
+
+  const options = [...byStart.values()].sort((a, b) => b.id.localeCompare(a.id))
+  return [{ id: WEEK_FILTER_ALL, label: t('deliveryRoutes.weekFilterAll') }, ...options]
+})
+
+const selectedWeekOption = computed({
+  get: () =>
+    weekFilterOptions.value.find((option) => option.id === selectedWeekStart.value) ??
+    weekFilterOptions.value.find((option) => option.id === mondayOf()) ??
+    weekFilterOptions.value[0],
+  set: (option) => {
+    selectedWeekStart.value = option?.id ?? mondayOf()
+  },
+})
+
+const filteredWeeks = computed(() => {
+  if (selectedWeekStart.value === WEEK_FILTER_ALL) {
+    return weeks.value
+  }
+  return weeks.value.filter((week) => week.weekStart === selectedWeekStart.value)
+})
+
+const showUnscheduled = computed(
+  () => selectedWeekStart.value === WEEK_FILTER_ALL && unscheduled.value.length > 0,
+)
+
+const isWeekFilterEmpty = computed(
+  () =>
+    !loading.value &&
+    selectedWeekStart.value !== WEEK_FILTER_ALL &&
+    filteredWeeks.value.length === 0,
+)
+
 const isEmpty = computed(
-  () => !loading.value && weeks.value.length === 0 && unscheduled.value.length === 0,
+  () =>
+    !loading.value &&
+    weeks.value.length === 0 &&
+    unscheduled.value.length === 0 &&
+    selectedWeekStart.value === WEEK_FILTER_ALL,
 )
 
 const loadRoutes = async () => {
@@ -259,6 +379,14 @@ onMounted(() => {
         />
       </SectionTitleLineWithButton>
 
+      <CardBox class="mb-6">
+        <div class="max-w-xs p-4 lg:px-6">
+          <FormField :label="t('deliveryRoutes.weekFilter')" class="!mb-0">
+            <FormControl v-model="selectedWeekOption" :options="weekFilterOptions" />
+          </FormField>
+        </div>
+      </CardBox>
+
       <CardBox v-if="isEmpty">
         <CardBoxComponentEmpty />
       </CardBox>
@@ -270,9 +398,15 @@ onMounted(() => {
         </div>
       </CardBox>
 
+      <CardBox v-else-if="isWeekFilterEmpty" class="mb-6">
+        <div class="p-4 text-gray-500 dark:text-slate-400 lg:px-6">
+          {{ t('deliveryRoutes.weekFilterEmpty') }}
+        </div>
+      </CardBox>
+
       <template v-else>
         <RouteWeekCard
-          v-for="week in weeks"
+          v-for="week in filteredWeeks"
           :key="`${week.courier?.id}-${week.weekStart}`"
           :week="week"
           :downloading-pdf-route-id="downloadingPdfRouteId"
@@ -283,7 +417,7 @@ onMounted(() => {
           @download-pdf="downloadCompletionPdf"
         />
 
-        <div v-if="unscheduled.length" class="mt-6 mb-2">
+        <div v-if="showUnscheduled" class="mt-6 mb-2">
           <h3 class="mb-3 text-base font-semibold">{{ t('deliveryRoutes.unscheduledTitle') }}</h3>
           <CardBox
             v-for="route in unscheduled"
