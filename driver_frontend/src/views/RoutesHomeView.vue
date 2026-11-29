@@ -747,7 +747,7 @@ const sendAnnouncementEmail = async (order: RouteOrder, event?: Event) => {
     const data = await sendAnnouncementRequest(detail.value.id, order.id);
     applyRouteMutation(data.order, data.route);
   } catch (e) {
-    error.value = displayApiError(e, t("routes.announcementSendFailed"));
+    error.value = displayApiError(e, t, "routes.announcementSendFailed");
   } finally {
     sendingAnnouncementId.value = null;
   }
