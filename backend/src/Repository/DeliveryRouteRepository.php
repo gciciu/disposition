@@ -72,6 +72,24 @@ class DeliveryRouteRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
     }
 
+    /**
+     * Total routes assigned to a courier (any date). Used for import sequence numbering.
+     */
+    public function countByCourier(Courier $courier, ?int $excludeRouteId = null): int
+    {
+        $qb = $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->andWhere('r.courier = :courier')
+            ->setParameter('courier', $courier);
+
+        if (null !== $excludeRouteId) {
+            $qb->andWhere('r.id != :excludeId')
+                ->setParameter('excludeId', $excludeRouteId);
+        }
+
+        return (int) $qb->getQuery()->getSingleScalarResult();
+    }
+
     public function findOneByCourierAndScheduledDate(
         Courier $courier,
         \DateTimeImmutable $scheduledDate,

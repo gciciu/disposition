@@ -3,21 +3,32 @@
 namespace App\Service;
 
 /**
- * Builds route display codes like "KW 26/45" from a source filename + scheduled date.
+ * Builds route display codes like "KW 26/45 I" from a source filename + scheduled date
+ * + per-courier import sequence (Roman numeral; day does not reset the counter).
  *
  * Letter code comes from the filename (e.g. "… KW 40.pdf" → KW); year/week come from the date.
  */
 class RouteCodeNameBuilder
 {
-    public function build(string $filename, \DateTimeImmutable $scheduledDate, ?string $fallbackName = null): string
-    {
+    public function build(
+        string $filename,
+        \DateTimeImmutable $scheduledDate,
+        ?string $fallbackName = null,
+        ?int $importSequence = null,
+    ): string {
         $letterCode = $this->extractLetterCode($filename, $fallbackName);
 
         // ISO-8601 week-numbering year + week (o / W), matching PDF "KW 26/40" = yy/ww.
         $shortYear = ((int) $scheduledDate->format('o')) % 100;
         $week = (int) $scheduledDate->format('W');
 
-        return sprintf('%s %02d/%02d', $letterCode, $shortYear, $week);
+        $base = sprintf('%s %02d/%02d', $letterCode, $shortYear, $week);
+
+        if (null !== $importSequence && $importSequence > 0) {
+            return $base.' '.$this->toRoman($importSequence);
+        }
+
+        return $base;
     }
 
     public function extractLetterCode(string $filename, ?string $fallbackName = null): string
@@ -36,6 +47,92 @@ class RouteCodeNameBuilder
         }
 
         return 'KW';
+    }
+
+    /**
+     * Reads a trailing Roman numeral from a route name ("KW 26/45 II" → 2).
+     */
+    public function extractSequence(?string $name): ?int
+    {
+        if (null === $name) {
+            return null;
+        }
+
+        $name = trim($name);
+        if ('' === $name) {
+            return null;
+        }
+
+        if (!preg_match('/\s([IVXLCDM]+)\s*$/u', $name, $m)) {
+            return null;
+        }
+
+        return $this->fromRoman($m[1]);
+    }
+
+    public function toRoman(int $number): string
+    {
+        if ($number < 1) {
+            throw new \InvalidArgumentException('Roman numeral sequence must be >= 1');
+        }
+
+        $map = [
+            1000 => 'M',
+            900 => 'CM',
+            500 => 'D',
+            400 => 'CD',
+            100 => 'C',
+            90 => 'XC',
+            50 => 'L',
+            40 => 'XL',
+            10 => 'X',
+            9 => 'IX',
+            5 => 'V',
+            4 => 'IV',
+            1 => 'I',
+        ];
+
+        $result = '';
+        foreach ($map as $value => $numeral) {
+            while ($number >= $value) {
+                $result .= $numeral;
+                $number -= $value;
+            }
+        }
+
+        return $result;
+    }
+
+    public function fromRoman(string $roman): ?int
+    {
+        $roman = strtoupper(trim($roman));
+        if ('' === $roman || !preg_match('/^[IVXLCDM]+$/', $roman)) {
+            return null;
+        }
+
+        $map = [
+            'M' => 1000,
+            'D' => 500,
+            'C' => 100,
+            'L' => 50,
+            'X' => 10,
+            'V' => 5,
+            'I' => 1,
+        ];
+
+        $total = 0;
+        $length = strlen($roman);
+        for ($i = 0; $i < $length; ++$i) {
+            $current = $map[$roman[$i]];
+            $next = $i + 1 < $length ? $map[$roman[$i + 1]] : 0;
+            if ($current < $next) {
+                $total -= $current;
+            } else {
+                $total += $current;
+            }
+        }
+
+        return $total > 0 ? $total : null;
     }
 
     private function matchLetterCode(string $value): ?string

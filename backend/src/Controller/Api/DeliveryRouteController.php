@@ -176,10 +176,21 @@ class DeliveryRouteController extends AbstractController
         $route->setCourier($courierResult);
         $route->setScheduledDate($scheduledDate);
         $route->setScheduledStartTime($scheduledStartTime);
+
+        $importSequence = null;
+        if ($existing instanceof DeliveryRoute && $replaceExisting) {
+            $importSequence = $this->routeCodeNameBuilder->extractSequence($existing->getName());
+        }
+        if (null === $importSequence) {
+            $excludeId = ($existing instanceof DeliveryRoute && $replaceExisting) ? $existing->getId() : null;
+            $importSequence = $this->routes->countByCourier($courierResult, $excludeId) + 1;
+        }
+
         $route->setName($this->routeCodeNameBuilder->build(
             (string) $file->getClientOriginalName(),
             $scheduledDate,
             $route->getName(),
+            $importSequence,
         ));
 
         $metricsWarning = null;
@@ -677,6 +688,7 @@ class DeliveryRouteController extends AbstractController
                     (string) ($route->getSourceFilename() ?? ''),
                     $scheduledDate,
                     $route->getName(),
+                    $this->routeCodeNameBuilder->extractSequence($route->getName()),
                 ));
             }
         }
