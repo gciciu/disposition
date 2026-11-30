@@ -2,8 +2,10 @@
 
 namespace App\Service;
 
+use App\Entity\Courier;
 use App\Entity\DeliveryRoute;
 use App\Repository\DeliveryRouteRepository;
+use Doctrine\ORM\EntityManagerInterface;
 
 class RouteWeekListBuilder
 {
@@ -11,6 +13,8 @@ class RouteWeekListBuilder
 
     public function __construct(
         private readonly DeliveryRouteRepository $routes,
+        private readonly RouteCodeNameBuilder $routeCodeNameBuilder,
+        private readonly EntityManagerInterface $em,
     ) {
     }
 
@@ -22,6 +26,7 @@ class RouteWeekListBuilder
         $all = $this->routes->findAllNewestFirst();
         $weeksMap = [];
         $unscheduled = [];
+        $namesChanged = false;
 
         foreach ($all as $route) {
             $courier = $route->getCourier();
@@ -30,6 +35,10 @@ class RouteWeekListBuilder
             if (null === $courier || null === $courier->getId() || null === $scheduledDate) {
                 $unscheduled[] = $route->toListArray();
                 continue;
+            }
+
+            if ($this->syncRouteNameWithDriver($route, $courier, $scheduledDate)) {
+                $namesChanged = true;
             }
 
             $weekStart = $this->mondayOfWeek($scheduledDate);
@@ -139,10 +148,39 @@ class RouteWeekListBuilder
         }
         unset($week);
 
+        if ($namesChanged) {
+            $this->em->flush();
+        }
+
         return [
             'weeks' => $weeks,
             'unscheduled' => $unscheduled,
         ];
+    }
+
+    /**
+     * Ensures day route names include the driver short form (F. Surname) + Roman sequence.
+     */
+    private function syncRouteNameWithDriver(
+        DeliveryRoute $route,
+        Courier $courier,
+        \DateTimeImmutable $scheduledDate,
+    ): bool {
+        $next = $this->routeCodeNameBuilder->build(
+            (string) ($route->getSourceFilename() ?? ''),
+            $scheduledDate,
+            $route->getName(),
+            $this->routeCodeNameBuilder->extractSequence($route->getName()),
+            $courier->getUser()?->getName(),
+        );
+
+        if ($next === $route->getName()) {
+            return false;
+        }
+
+        $route->setName($next);
+
+        return true;
     }
 
     /**
@@ -158,15 +196,7 @@ class RouteWeekListBuilder
 
         $driverName = trim((string) ($week['courier']['name'] ?? ''));
         if ('' !== $driverName) {
-            $parts[] = $driverName;
-        }
-
-        if (!empty($week['hasWeight'])) {
-            $parts[] = DeliveryRoute::formatWeight((float) $week['totalWeightKg']);
-        }
-
-        if (!empty($week['hasDuration'])) {
-            $parts[] = DeliveryRoute::formatDuration((int) $week['totalDurationSeconds']);
+            $parts[] = $this->routeCodeNameBuilder->formatDriverShortName($driverName) ?? $driverName;
         }
 
         if ([] !== $parts) {

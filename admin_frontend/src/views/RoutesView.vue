@@ -165,7 +165,11 @@ const weekFilterOptions = computed(() => {
     if (b.id === currentStart) return 1
     return b.id.localeCompare(a.id)
   })
-  return [{ id: WEEK_FILTER_ALL, label: t('deliveryRoutes.weekFilterAll') }, ...options]
+  const yearShort = String(new Date().getFullYear()).slice(-2)
+  return [
+    { id: WEEK_FILTER_ALL, label: t('deliveryRoutes.weekFilterAll', { year: yearShort }) },
+    ...options,
+  ]
 })
 
 const filteredWeeks = computed(() => {
@@ -260,16 +264,6 @@ const downloadCompletionPdf = async (route) => {
 
 const askDelete = (route) => {
   deleteTarget.value = { type: 'route', route }
-}
-
-const askDeleteWeek = (week) => {
-  const routes = (week?.days ?? [])
-    .map((day) => day.route)
-    .filter((route) => route?.id)
-  if (!routes.length) {
-    return
-  }
-  deleteTarget.value = { type: 'week', week, routes }
 }
 
 const confirmDelete = async () => {
@@ -375,8 +369,8 @@ onMounted(() => {
       </SectionTitleLineWithButton>
 
       <CardBox class="mb-6">
-        <div class="max-w-xs p-4 lg:px-6">
-          <FormField :label="t('deliveryRoutes.weekFilter')" class="!mb-0">
+        <div class="max-w-xl p-4 lg:px-6">
+          <FormField :label="t('deliveryRoutes.weekFilter')" class="!mb-0" inline>
             <FormControl
               v-model="selectedWeekStart"
               :options="weekFilterOptions"
@@ -409,9 +403,6 @@ onMounted(() => {
           :key="`${week.courier?.id}-${week.weekStart}`"
           :week="week"
           :downloading-pdf-route-id="downloadingPdfRouteId"
-          @edit="openEdit"
-          @delete-week="askDeleteWeek"
-          @open-maps="openMaps"
           @open-detail="openDetail"
           @download-pdf="downloadCompletionPdf"
         />

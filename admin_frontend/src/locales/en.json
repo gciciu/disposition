@@ -150,7 +150,7 @@
     "count": "{count} routes",
     "unscheduledTitle": "Without schedule",
     "weekFilter": "Calendar week",
-    "weekFilterAll": "All weeks",
+    "weekFilterAll": "All weeks {year}",
     "weekFilterOption": "KW {week} ({start} – {end})",
     "weekFilterEmpty": "No routes for this week",
     "subcontractor": "Subcontractor",

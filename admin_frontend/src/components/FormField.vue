@@ -1,11 +1,13 @@
 <script setup>
 import { computed, useSlots } from 'vue'
 
-defineProps({
+const props = defineProps({
   label: String,
   labelFor: String,
   help: String,
   error: String,
+  /** Put label and control on one horizontal row. */
+  inline: Boolean,
 })
 
 const slots = useSlots()
@@ -22,17 +24,24 @@ const wrapperClass = computed(() => {
     base.push('md:grid-cols-2')
   }
 
+  if (props.inline) {
+    base.push('min-w-0 flex-1')
+  }
+
   return base
 })
 </script>
 
 <template>
-  <div class="mb-6 last:mb-0">
+  <div class="mb-6 last:mb-0" :class="{ 'flex items-center gap-3': inline }">
     <label
       v-if="label"
       :for="labelFor"
-      class="mb-2 block font-bold"
-      :class="{ 'text-red-600 dark:text-red-500': !!error }"
+      class="font-bold"
+      :class="[
+        inline ? 'mb-0 shrink-0' : 'mb-2 block',
+        { 'text-red-600 dark:text-red-500': !!error },
+      ]"
       >{{ label }}</label
     >
     <div :class="wrapperClass">

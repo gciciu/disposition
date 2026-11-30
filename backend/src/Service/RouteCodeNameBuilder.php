@@ -3,8 +3,9 @@
 namespace App\Service;
 
 /**
- * Builds route display codes like "KW 26/45 I" from a source filename + scheduled date
- * + per-courier import sequence (Roman numeral; day does not reset the counter).
+ * Builds route display codes like "KW 26/45 S. Mustermann I" from a source filename
+ * + scheduled date + driver short name + per-courier import sequence (Roman numeral;
+ * day does not reset the counter).
  *
  * Letter code comes from the filename (e.g. "… KW 40.pdf" → KW); year/week come from the date.
  */
@@ -15,6 +16,7 @@ class RouteCodeNameBuilder
         \DateTimeImmutable $scheduledDate,
         ?string $fallbackName = null,
         ?int $importSequence = null,
+        ?string $driverFullName = null,
     ): string {
         $letterCode = $this->extractLetterCode($filename, $fallbackName);
 
@@ -24,11 +26,40 @@ class RouteCodeNameBuilder
 
         $base = sprintf('%s %02d/%02d', $letterCode, $shortYear, $week);
 
+        $driverShort = null !== $driverFullName ? $this->formatDriverShortName($driverFullName) : null;
+        if (null !== $driverShort) {
+            $base .= ' '.$driverShort;
+        }
+
         if (null !== $importSequence && $importSequence > 0) {
             return $base.' '.$this->toRoman($importSequence);
         }
 
         return $base;
+    }
+
+    /**
+     * "Sergey Voznyuk" → "S. Voznyuk"; single-token names stay as-is.
+     */
+    public function formatDriverShortName(?string $fullName): ?string
+    {
+        if (null === $fullName) {
+            return null;
+        }
+
+        $parts = preg_split('/\s+/u', trim($fullName), -1, PREG_SPLIT_NO_EMPTY);
+        if (false === $parts || [] === $parts) {
+            return null;
+        }
+
+        if (1 === \count($parts)) {
+            return $parts[0];
+        }
+
+        $initial = mb_strtoupper(mb_substr($parts[0], 0, 1));
+        $surname = $parts[\count($parts) - 1];
+
+        return $initial.'. '.$surname;
     }
 
     public function extractLetterCode(string $filename, ?string $fallbackName = null): string
@@ -50,7 +81,7 @@ class RouteCodeNameBuilder
     }
 
     /**
-     * Reads a trailing Roman numeral from a route name ("KW 26/45 II" → 2).
+     * Reads a trailing Roman numeral from a route name ("KW 26/45 S. Mustermann II" → 2).
      */
     public function extractSequence(?string $name): ?int
     {

@@ -2,9 +2,6 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  mdiMap,
-  mdiPencil,
-  mdiTrashCan,
   mdiFilePdfBox,
   mdiLoading,
 } from '@mdi/js'
@@ -23,7 +20,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['edit', 'delete-week', 'open-maps', 'open-detail', 'download-pdf'])
+const emit = defineEmits(['open-detail', 'download-pdf'])
 
 const { t } = useI18n()
 
@@ -82,6 +79,28 @@ const weekdayLabel = (day) => {
   return map[day.weekday] || day.label
 }
 
+/** Calendar day + numeric month, e.g. "1.12". */
+const dayMonthLabel = (day) => {
+  const parts = String(day?.date ?? '').split('-')
+  if (parts.length < 3) {
+    return ''
+  }
+  const month = Number(parts[1])
+  const date = Number(parts[2])
+  if (!Number.isFinite(month) || !Number.isFinite(date)) {
+    return ''
+  }
+  return `${date}.${month}`
+}
+
+const dayMetaText = (day) => {
+  const route = day?.route
+  if (!route) {
+    return ''
+  }
+  return [route.totalWeightText, route.totalDurationText].filter(Boolean).join(' · ')
+}
+
 const segmentTrackClass = (day) => {
   if (!day.route) {
     return 'bg-gray-200 opacity-40 dark:bg-slate-700'
@@ -116,24 +135,6 @@ const segmentProgress = (day) => {
   return route.progress ?? 0
 }
 
-const openMaps = () => {
-  if (actionRoute.value?.mapsUrl) {
-    emit('open-maps', actionRoute.value)
-  }
-}
-
-const editSelected = () => {
-  if (actionRoute.value) {
-    emit('edit', actionRoute.value)
-  }
-}
-
-const deleteWeek = () => {
-  if (daysWithRoute.value.length) {
-    emit('delete-week', props.week)
-  }
-}
-
 const openDetail = (routeId = actionRoute.value?.id) => {
   if (routeId) {
     emit('open-detail', routeId)
@@ -166,12 +167,12 @@ const downloadPdf = () => {
       </button>
 
       <div>
-        <div class="mb-1 grid grid-cols-5 gap-1 text-left text-xs font-medium text-gray-500 dark:text-slate-400">
+        <div class="mb-1 grid grid-cols-5 gap-6 text-left text-xs font-medium text-gray-500 dark:text-slate-400">
           <button
             v-for="day in week.days"
             :key="`lbl-${day.date}`"
             type="button"
-            class="text-left"
+            class="flex min-h-6 min-w-0 items-center text-left"
             :class="
               day.route
                 ? 'cursor-pointer text-gray-900 hover:underline dark:text-slate-100'
@@ -181,10 +182,24 @@ const downloadPdf = () => {
             :title="day.route?.name || ''"
             @click="openDayDetail(day)"
           >
-            {{ weekdayLabel(day) }}
+            <span class="flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-none">
+              <span class="shrink-0">{{ weekdayLabel(day) }} {{ dayMonthLabel(day) }}</span>
+              <span
+                v-if="day.route"
+                class="inline-flex h-4 shrink-0 items-center rounded-full bg-gray-100 px-1.5 text-[10px] font-semibold leading-none text-gray-700 no-underline dark:bg-slate-700 dark:text-slate-200"
+              >
+                {{ day.route.orderCount ?? 0 }}
+              </span>
+              <span
+                v-if="dayMetaText(day)"
+                class="ml-auto min-w-0 truncate text-right font-normal text-gray-500 no-underline dark:text-slate-400"
+              >
+                {{ dayMetaText(day) }}
+              </span>
+            </span>
           </button>
         </div>
-        <div class="grid grid-cols-5 gap-1">
+        <div class="grid grid-cols-5 gap-6">
           <button
             v-for="day in week.days"
             :key="day.date"
@@ -228,18 +243,8 @@ const downloadPdf = () => {
         </div>
       </div>
 
-      <BaseButtons type="justify-start" no-wrap>
+      <BaseButtons v-if="pdfRoute" type="justify-start" no-wrap>
         <BaseButton
-          :icon="mdiMap"
-          color="info"
-          small
-          outline
-          :title="t('deliveryRoutes.openMaps')"
-          :disabled="!actionRoute?.mapsUrl"
-          @click="openMaps"
-        />
-        <BaseButton
-          v-if="pdfRoute"
           :icon="isDownloadingPdf ? mdiLoading : mdiFilePdfBox"
           color="info"
           small
@@ -250,22 +255,6 @@ const downloadPdf = () => {
           "
           :disabled="isDownloadingPdf"
           @click="downloadPdf"
-        />
-        <BaseButton
-          :icon="mdiPencil"
-          color="info"
-          small
-          :title="t('deliveryRoutes.edit')"
-          :disabled="!actionRoute || !!actionRoute.startedAt"
-          @click="editSelected"
-        />
-        <BaseButton
-          :icon="mdiTrashCan"
-          color="danger"
-          small
-          :title="t('deliveryRoutes.deleteWeek')"
-          :disabled="!daysWithRoute.length"
-          @click="deleteWeek"
         />
       </BaseButtons>
     </div>

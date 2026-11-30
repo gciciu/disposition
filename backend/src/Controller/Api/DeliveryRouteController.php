@@ -191,6 +191,7 @@ class DeliveryRouteController extends AbstractController
             $scheduledDate,
             $route->getName(),
             $importSequence,
+            $courierResult->getUser()?->getName(),
         ));
 
         $metricsWarning = null;
@@ -681,16 +682,24 @@ class DeliveryRouteController extends AbstractController
             $route->setCourier($courierResult);
         }
 
+        $rebuildName = false;
         if (null !== $scheduledDate) {
             $route->setScheduledDate($scheduledDate);
             if ($scheduledDate->format('Y-m-d') !== $previousScheduledDate) {
-                $route->setName($this->routeCodeNameBuilder->build(
-                    (string) ($route->getSourceFilename() ?? ''),
-                    $scheduledDate,
-                    $route->getName(),
-                    $this->routeCodeNameBuilder->extractSequence($route->getName()),
-                ));
+                $rebuildName = true;
             }
+        }
+        if (\array_key_exists('courierId', $payload) && $nextCourierId !== $previousCourierId) {
+            $rebuildName = true;
+        }
+        if ($rebuildName && null !== $route->getScheduledDate()) {
+            $route->setName($this->routeCodeNameBuilder->build(
+                (string) ($route->getSourceFilename() ?? ''),
+                $route->getScheduledDate(),
+                $route->getName(),
+                $this->routeCodeNameBuilder->extractSequence($route->getName()),
+                $route->getCourier()?->getUser()?->getName(),
+            ));
         }
 
         if ($clearScheduledStartTime) {
