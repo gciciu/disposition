@@ -136,17 +136,18 @@ class EmailService
         bool $isTest = false,
         ?string $intendedClientEmail = null,
     ): array {
-        $redirected = !$isTest
-            && null !== $intendedClientEmail
-            && '' !== trim($intendedClientEmail)
-            && strcasecmp(trim($to), trim($intendedClientEmail)) !== 0;
+        $intended = $this->normalizedEmail($intendedClientEmail);
+        $redirected = null !== $intended && strcasecmp(trim($to), $intended) !== 0;
 
-        $suffix = ($isTest || $redirected) ? ' (Test)' : '';
-        $subject = 'Lieferbestätigung — '.$customerName.$suffix;
+        $subject = $this->withIntendedRecipientSuffix(
+            'Lieferbestätigung — '.$customerName.($isTest ? ' (Testdaten)' : ''),
+            $intended,
+            $to,
+        );
         $testNote = $isTest ? ' (Testdaten)' : '';
         $redirectNote = '';
         if ($redirected) {
-            $redirectNote = "\n\n[Testmodus] Empfänger laut Auftrag: ".trim($intendedClientEmail)
+            $redirectNote = "\n\n[Testmodus] Empfänger laut Auftrag: ".$intended
                 ." — E-Mail wurde an die Testadresse umgeleitet.\n";
         }
 
@@ -160,7 +161,7 @@ class EmailService
         $htmlRedirect = '';
         if ($redirected) {
             $htmlRedirect = '<p><em>[Testmodus] Empfänger laut Auftrag: '
-                .htmlspecialchars(trim($intendedClientEmail), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                .htmlspecialchars($intended, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
                 .' — E-Mail wurde an die Testadresse umgeleitet.</em></p>';
         }
 
@@ -180,6 +181,34 @@ class EmailService
         ]);
 
         return $result + ['filename' => $filename];
+    }
+
+    /**
+     * In test mode mail is redirected to one inbox; show the real recipient in the subject.
+     * Example: "Lieferankündigung … (für kunde@example.de)"
+     */
+    public function withIntendedRecipientSuffix(string $subject, ?string $intendedEmail, string $actualTo): string
+    {
+        $intended = $this->normalizedEmail($intendedEmail);
+        if (null === $intended) {
+            return $subject;
+        }
+
+        if (strcasecmp(trim($actualTo), $intended) === 0) {
+            return $subject;
+        }
+
+        return rtrim($subject).' (für '.$intended.')';
+    }
+
+    private function normalizedEmail(?string $email): ?string
+    {
+        $email = null !== $email ? trim($email) : '';
+        if ('' === $email || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return null;
+        }
+
+        return $email;
     }
 
     /**

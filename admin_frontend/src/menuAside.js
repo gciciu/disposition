@@ -2,7 +2,6 @@ import {
   // mdiAccountMultiple,
   // mdiClipboardListOutline,
   mdiCogOutline,
-  mdiEmailFastOutline,
   mdiTruckDelivery,
   mdiLogout,
   // mdiMonitor,
@@ -40,11 +39,6 @@ export const menuAsideMain = [
     to: '/couriers',
     labelKey: 'menu.couriers',
     icon: mdiTruckDelivery,
-  },
-  {
-    to: '/email',
-    labelKey: 'menu.emailTest',
-    icon: mdiEmailFastOutline,
   },
   {
     to: '/settings',

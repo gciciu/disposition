@@ -86,14 +86,8 @@ const routes = [
     component: () => import('@/views/CourierCardView.vue'),
   },
   {
-    meta: {
-      titleKey: 'routes.emailTest',
-      requiresAuth: true,
-      requiresAdmin: true,
-    },
     path: '/email',
-    name: 'email-test',
-    component: () => import('@/views/EmailTestView.vue'),
+    redirect: { name: 'settings' },
   },
   {
     meta: {

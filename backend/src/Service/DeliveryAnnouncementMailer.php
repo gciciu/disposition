@@ -87,10 +87,16 @@ class DeliveryAnnouncementMailer
 
         $from = new Address($driverEmail, $driverDisplayName);
 
+        $subject = $this->emailService->withIntendedRecipientSuffix(
+            self::SUBJECT,
+            $clientEmail,
+            $to,
+        );
+
         try {
             $result = $this->emailService->send(
                 $to,
-                self::SUBJECT,
+                $subject,
                 $textBody,
                 $htmlBody,
                 [],

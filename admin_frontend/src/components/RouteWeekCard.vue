@@ -186,15 +186,19 @@ const downloadPdf = () => {
               <span class="shrink-0">{{ weekdayLabel(day) }} {{ dayMonthLabel(day) }}</span>
               <span
                 v-if="day.route"
-                class="inline-flex h-4 shrink-0 items-center rounded-full bg-gray-100 px-1.5 text-[10px] font-semibold leading-none text-gray-700 no-underline dark:bg-slate-700 dark:text-slate-200"
+                class="ml-auto flex min-w-0 items-center justify-end gap-1"
               >
-                {{ day.route.orderCount ?? 0 }}
-              </span>
-              <span
-                v-if="dayMetaText(day)"
-                class="ml-auto min-w-0 truncate text-right font-normal text-gray-500 no-underline dark:text-slate-400"
-              >
-                {{ dayMetaText(day) }}
+                <span
+                  v-if="dayMetaText(day)"
+                  class="min-w-0 truncate font-normal text-gray-500 no-underline dark:text-slate-400"
+                >
+                  {{ dayMetaText(day) }}
+                </span>
+                <span
+                  class="inline-flex h-4 shrink-0 items-center rounded-full bg-gray-100 px-1.5 text-[10px] font-semibold leading-none text-gray-700 no-underline dark:bg-slate-700 dark:text-slate-200"
+                >
+                  {{ day.route.orderCount ?? 0 }}
+                </span>
               </span>
             </span>
           </button>
