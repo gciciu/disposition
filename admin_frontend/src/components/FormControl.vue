@@ -12,6 +12,8 @@ const props = defineProps({
   inputmode: String,
   icon: String,
   options: Array,
+  /** When set (e.g. `"id"`), option values and v-model use that field instead of the whole option object. */
+  valueKey: String,
   type: {
     type: String,
     default: 'text',
@@ -110,7 +112,11 @@ if (props.ctrlKFocus) {
       :class="inputElClass"
       :disabled="disabled"
     >
-      <option v-for="option in options" :key="option.id ?? option" :value="option">
+      <option
+        v-for="option in options"
+        :key="valueKey ? option?.[valueKey] : (option.id ?? option)"
+        :value="valueKey ? option?.[valueKey] : option"
+      >
         {{ option.label ?? option }}
       </option>
     </select>

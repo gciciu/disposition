@@ -159,18 +159,13 @@ const weekFilterOptions = computed(() => {
     })
   }
 
-  const options = [...byStart.values()].sort((a, b) => b.id.localeCompare(a.id))
+  // All weeks first, then current → previous → older (and any future weeks after current by date desc).
+  const options = [...byStart.values()].sort((a, b) => {
+    if (a.id === currentStart) return -1
+    if (b.id === currentStart) return 1
+    return b.id.localeCompare(a.id)
+  })
   return [{ id: WEEK_FILTER_ALL, label: t('deliveryRoutes.weekFilterAll') }, ...options]
-})
-
-const selectedWeekOption = computed({
-  get: () =>
-    weekFilterOptions.value.find((option) => option.id === selectedWeekStart.value) ??
-    weekFilterOptions.value.find((option) => option.id === mondayOf()) ??
-    weekFilterOptions.value[0],
-  set: (option) => {
-    selectedWeekStart.value = option?.id ?? mondayOf()
-  },
 })
 
 const filteredWeeks = computed(() => {
@@ -382,7 +377,11 @@ onMounted(() => {
       <CardBox class="mb-6">
         <div class="max-w-xs p-4 lg:px-6">
           <FormField :label="t('deliveryRoutes.weekFilter')" class="!mb-0">
-            <FormControl v-model="selectedWeekOption" :options="weekFilterOptions" />
+            <FormControl
+              v-model="selectedWeekStart"
+              :options="weekFilterOptions"
+              value-key="id"
+            />
           </FormField>
         </div>
       </CardBox>
