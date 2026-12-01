@@ -180,10 +180,12 @@ class DeliveryRouteController extends AbstractController
         $importSequence = null;
         if ($existing instanceof DeliveryRoute && $replaceExisting) {
             $importSequence = $this->routeCodeNameBuilder->extractSequence($existing->getName());
+            // Keep original import time so week Roman order (by createdAt) stays the same.
+            $route->setCreatedAt($existing->getCreatedAt());
         }
         if (null === $importSequence) {
             $excludeId = ($existing instanceof DeliveryRoute && $replaceExisting) ? $existing->getId() : null;
-            $importSequence = $this->routes->countByCourier($courierResult, $excludeId) + 1;
+            $importSequence = $this->routes->countByCourierInWeek($courierResult, $scheduledDate, $excludeId) + 1;
         }
 
         $route->setName($this->routeCodeNameBuilder->build(
@@ -692,13 +694,33 @@ class DeliveryRouteController extends AbstractController
         if (\array_key_exists('courierId', $payload) && $nextCourierId !== $previousCourierId) {
             $rebuildName = true;
         }
-        if ($rebuildName && null !== $route->getScheduledDate()) {
+        if ($rebuildName && null !== $route->getScheduledDate() && $route->getCourier() instanceof Courier) {
+            $weekChanged = $scheduledDate instanceof \DateTimeImmutable
+                && (
+                    null === $previousScheduledDate
+                    || $this->workWeekStart($scheduledDate)->format('Y-m-d')
+                        !== $this->workWeekStart(new \DateTimeImmutable($previousScheduledDate))->format('Y-m-d')
+                );
+            $courierChanged = \array_key_exists('courierId', $payload) && $nextCourierId !== $previousCourierId;
+
+            // New week/courier → next import slot in that week; same week → keep Roman.
+            $importSequence = (!$weekChanged && !$courierChanged)
+                ? $this->routeCodeNameBuilder->extractSequence($route->getName())
+                : null;
+            if (null === $importSequence) {
+                $importSequence = $this->routes->countByCourierInWeek(
+                    $route->getCourier(),
+                    $route->getScheduledDate(),
+                    $route->getId(),
+                ) + 1;
+            }
+
             $route->setName($this->routeCodeNameBuilder->build(
                 (string) ($route->getSourceFilename() ?? ''),
                 $route->getScheduledDate(),
                 $route->getName(),
-                $this->routeCodeNameBuilder->extractSequence($route->getName()),
-                $route->getCourier()?->getUser()?->getName(),
+                $importSequence,
+                $route->getCourier()->getUser()?->getName(),
             ));
         }
 
@@ -1180,6 +1202,16 @@ class DeliveryRouteController extends AbstractController
         }
 
         return $courier;
+    }
+
+    private function workWeekStart(\DateTimeImmutable $date): \DateTimeImmutable
+    {
+        $dayOfWeek = (int) $date->format('N'); // 1=Mon … 7=Sun
+        if (1 === $dayOfWeek) {
+            return $date->setTime(0, 0);
+        }
+
+        return $date->modify(sprintf('-%d days', $dayOfWeek - 1))->setTime(0, 0);
     }
 
     /**

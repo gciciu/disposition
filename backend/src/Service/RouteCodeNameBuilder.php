@@ -4,8 +4,8 @@ namespace App\Service;
 
 /**
  * Builds route display codes like "KW 26/45 S. Mustermann I" from a source filename
- * + scheduled date + driver short name + per-courier import sequence (Roman numeral;
- * day does not reset the counter).
+ * + scheduled date + driver short name + per-courier per-week import sequence
+ * (Roman numeral; first import in the week → I, second → II; resets each week).
  *
  * Letter code comes from the filename (e.g. "… KW 40.pdf" → KW); year/week come from the date.
  */

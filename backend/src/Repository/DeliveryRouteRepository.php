@@ -73,14 +73,29 @@ class DeliveryRouteRepository extends ServiceEntityRepository
     }
 
     /**
-     * Total routes assigned to a courier (any date). Used for import sequence numbering.
+     * Routes for a courier in the Mon–Fri work week of $scheduledDate.
+     * Used for per-week Roman import sequence (I, II, …).
      */
-    public function countByCourier(Courier $courier, ?int $excludeRouteId = null): int
-    {
+    public function countByCourierInWeek(
+        Courier $courier,
+        \DateTimeImmutable $scheduledDate,
+        ?int $excludeRouteId = null,
+    ): int {
+        $dayOfWeek = (int) $scheduledDate->format('N'); // 1=Mon … 7=Sun
+        $weekStart = 1 === $dayOfWeek
+            ? $scheduledDate->setTime(0, 0)
+            : $scheduledDate->modify(sprintf('-%d days', $dayOfWeek - 1))->setTime(0, 0);
+        $weekEnd = $weekStart->modify('+4 days');
+
         $qb = $this->createQueryBuilder('r')
             ->select('COUNT(r.id)')
             ->andWhere('r.courier = :courier')
-            ->setParameter('courier', $courier);
+            ->andWhere('r.scheduledDate IS NOT NULL')
+            ->andWhere('r.scheduledDate >= :from')
+            ->andWhere('r.scheduledDate <= :to')
+            ->setParameter('courier', $courier)
+            ->setParameter('from', $weekStart)
+            ->setParameter('to', $weekEnd);
 
         if (null !== $excludeRouteId) {
             $qb->andWhere('r.id != :excludeId')

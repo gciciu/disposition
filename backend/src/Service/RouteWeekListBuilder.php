@@ -37,13 +37,10 @@ class RouteWeekListBuilder
                 continue;
             }
 
-            if ($this->syncRouteNameWithDriver($route, $courier, $scheduledDate)) {
-                $namesChanged = true;
-            }
-
             $weekStart = $this->mondayOfWeek($scheduledDate);
             $weekEnd = $weekStart->modify('+4 days');
             $key = $courier->getId().'|'.$weekStart->format('Y-m-d');
+            $dateKey = $scheduledDate->format('Y-m-d');
 
             if (!isset($weeksMap[$key])) {
                 $weeksMap[$key] = [
@@ -69,14 +66,15 @@ class RouteWeekListBuilder
                     'totalDistanceMeters' => 0,
                     'hasDistance' => false,
                     'daysByDate' => [],
+                    '_entities' => [],
                     '_sortName' => mb_strtolower($courier->getUser()?->getName() ?? ''),
                 ];
 
                 for ($i = 0; $i < 5; ++$i) {
                     $dayDate = $weekStart->modify(sprintf('+%d days', $i));
-                    $dateKey = $dayDate->format('Y-m-d');
-                    $weeksMap[$key]['daysByDate'][$dateKey] = [
-                        'date' => $dateKey,
+                    $dayKey = $dayDate->format('Y-m-d');
+                    $weeksMap[$key]['daysByDate'][$dayKey] = [
+                        'date' => $dayKey,
                         'weekday' => $i + 1,
                         'label' => self::WEEKDAY_LABELS[$i],
                         'route' => null,
@@ -84,34 +82,64 @@ class RouteWeekListBuilder
                 }
             }
 
-            $dateKey = $scheduledDate->format('Y-m-d');
             if (!isset($weeksMap[$key]['daysByDate'][$dateKey])) {
                 $unscheduled[] = $route->toListArray();
                 continue;
             }
 
-            $list = $route->toListArray();
-            $weeksMap[$key]['daysByDate'][$dateKey]['route'] = $list;
-            $weeksMap[$key]['orderCount'] += (int) ($list['orderCount'] ?? 0);
-            $weeksMap[$key]['completedCount'] += (int) ($list['completedCount'] ?? 0);
-
-            if (null === $weeksMap[$key]['routeCode']) {
-                $weeksMap[$key]['routeCode'] = $this->extractRouteCode((string) ($list['name'] ?? ''));
-            }
-
-            if (null !== $list['totalWeightKg']) {
-                $weeksMap[$key]['totalWeightKg'] += (float) $list['totalWeightKg'];
-                $weeksMap[$key]['hasWeight'] = true;
-            }
-            if (null !== $list['totalDurationSeconds']) {
-                $weeksMap[$key]['totalDurationSeconds'] += (int) $list['totalDurationSeconds'];
-                $weeksMap[$key]['hasDuration'] = true;
-            }
-            if (null !== $list['totalDistanceMeters']) {
-                $weeksMap[$key]['totalDistanceMeters'] += (int) $list['totalDistanceMeters'];
-                $weeksMap[$key]['hasDistance'] = true;
-            }
+            $weeksMap[$key]['_entities'][] = $route;
         }
+
+        foreach ($weeksMap as &$week) {
+            /** @var list<DeliveryRoute> $entities */
+            $entities = $week['_entities'];
+            usort($entities, static function (DeliveryRoute $a, DeliveryRoute $b): int {
+                $byCreated = $a->getCreatedAt() <=> $b->getCreatedAt();
+                if (0 !== $byCreated) {
+                    return $byCreated;
+                }
+
+                return ($a->getId() ?? 0) <=> ($b->getId() ?? 0);
+            });
+
+            foreach ($entities as $index => $route) {
+                $courier = $route->getCourier();
+                $scheduledDate = $route->getScheduledDate();
+                if (!$courier instanceof Courier || null === $scheduledDate) {
+                    continue;
+                }
+
+                if ($this->syncRouteNameWithDriver($route, $courier, $scheduledDate, $index + 1)) {
+                    $namesChanged = true;
+                }
+
+                $dateKey = $scheduledDate->format('Y-m-d');
+                $list = $route->toListArray();
+                $week['daysByDate'][$dateKey]['route'] = $list;
+                $week['orderCount'] += (int) ($list['orderCount'] ?? 0);
+                $week['completedCount'] += (int) ($list['completedCount'] ?? 0);
+
+                if (null === $week['routeCode']) {
+                    $week['routeCode'] = $this->extractRouteCode((string) ($list['name'] ?? ''));
+                }
+
+                if (null !== $list['totalWeightKg']) {
+                    $week['totalWeightKg'] += (float) $list['totalWeightKg'];
+                    $week['hasWeight'] = true;
+                }
+                if (null !== $list['totalDurationSeconds']) {
+                    $week['totalDurationSeconds'] += (int) $list['totalDurationSeconds'];
+                    $week['hasDuration'] = true;
+                }
+                if (null !== $list['totalDistanceMeters']) {
+                    $week['totalDistanceMeters'] += (int) $list['totalDistanceMeters'];
+                    $week['hasDistance'] = true;
+                }
+            }
+
+            unset($week['_entities']);
+        }
+        unset($week);
 
         $weeks = array_values($weeksMap);
         usort($weeks, static function (array $a, array $b): int {
@@ -159,18 +187,19 @@ class RouteWeekListBuilder
     }
 
     /**
-     * Ensures day route names include the driver short form (F. Surname) + Roman sequence.
+     * Ensures day route names include the driver short form (F. Surname) + per-week Roman sequence.
      */
     private function syncRouteNameWithDriver(
         DeliveryRoute $route,
         Courier $courier,
         \DateTimeImmutable $scheduledDate,
+        int $importSequence,
     ): bool {
         $next = $this->routeCodeNameBuilder->build(
             (string) ($route->getSourceFilename() ?? ''),
             $scheduledDate,
             $route->getName(),
-            $this->routeCodeNameBuilder->extractSequence($route->getName()),
+            $importSequence,
             $courier->getUser()?->getName(),
         );
 

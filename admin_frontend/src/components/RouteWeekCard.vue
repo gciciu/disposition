@@ -93,6 +93,16 @@ const dayMonthLabel = (day) => {
   return `${date}.${month}`
 }
 
+/** Trailing Roman from route name ("KW 26/45 S. Mustermann II" → "II"). */
+const dayRomanNumber = (day) => {
+  const name = String(day?.route?.name ?? '').trim()
+  if (!name) {
+    return ''
+  }
+  const match = name.match(/\s([IVXLCDM]+)\s*$/u)
+  return match?.[1] ?? ''
+}
+
 const dayMetaText = (day) => {
   const route = day?.route
   if (!route) {
@@ -184,6 +194,12 @@ const downloadPdf = () => {
           >
             <span class="flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-none">
               <span class="shrink-0">{{ weekdayLabel(day) }} {{ dayMonthLabel(day) }}</span>
+              <span
+                v-if="dayRomanNumber(day)"
+                class="mx-2 shrink-0 font-semibold text-gray-700 dark:text-slate-200"
+              >
+                {{ dayRomanNumber(day) }}
+              </span>
               <span
                 v-if="day.route"
                 class="ml-auto flex min-w-0 items-center justify-end gap-1"

@@ -163,6 +163,14 @@ class DeliveryRoute
         return $this->createdAt;
     }
 
+    /** Used when replacing a route so the week import sequence stays stable. */
+    public function setCreatedAt(\DateTimeImmutable $createdAt): static
+    {
+        $this->createdAt = $createdAt;
+
+        return $this;
+    }
+
     public function getCourier(): ?Courier
     {
         return $this->courier;
