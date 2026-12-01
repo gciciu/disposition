@@ -6,7 +6,6 @@ use App\Entity\DeliveryOrder;
 use App\Enum\DeliveryMethod;
 use App\Enum\DeliveryOrderStatus;
 use App\Enum\DeliveryProofType;
-use App\Enum\ReturnDestination;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -128,13 +127,6 @@ class DeliveryProofService
             ->setProofMime($mime === 'image/jpg' ? 'image/jpeg' : $mime)
             ->setCourierComment($courierComment);
 
-        if (
-            DeliveryMethod::Partial === $deliveryMethod
-            && null === $order->getReturnDestination()
-        ) {
-            $order->setReturnDestination(ReturnDestination::WarehouseReturn);
-        }
-
         $this->em->flush();
         $this->realtime->publishOrderCompleted($order);
 
@@ -159,10 +151,6 @@ class DeliveryProofService
             ->setProofPath(null)
             ->setProofMime(null)
             ->setCourierComment($courierComment);
-
-        if (null === $order->getReturnDestination()) {
-            $order->setReturnDestination(ReturnDestination::WarehouseReturn);
-        }
 
         $this->em->flush();
         $this->realtime->publishOrderRefused($order);

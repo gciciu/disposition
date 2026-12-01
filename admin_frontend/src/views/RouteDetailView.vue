@@ -781,6 +781,7 @@ const isPartialDelivery = (order) => {
 
 const needsReturnDestination = (order) =>
   Boolean(order?.isExchange) ||
+  Boolean(order?.isPickupOnly) ||
   order?.status === 'refused' ||
   isPartialDelivery(order)
 
@@ -1234,7 +1235,11 @@ watch(
                             : 'bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-400'
                         "
                       >
-                        {{ returnDestinationOptionOf(order).label }}
+                        {{
+                          order.returnDestination
+                            ? returnDestinationOptionOf(order).label
+                            : '—'
+                        }}
                       </span>
                       <button
                         type="button"

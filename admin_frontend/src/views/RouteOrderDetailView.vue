@@ -271,6 +271,7 @@ const isOrderFinished = computed(
 const needsReturnDestination = computed(
   () =>
     Boolean(order.value?.isExchange) ||
+    Boolean(order.value?.isPickupOnly) ||
     order.value?.status === 'refused' ||
     isPartialDelivery(order.value),
 )
@@ -676,7 +677,11 @@ watch(
                       : 'bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-400'
                   "
                 >
-                  {{ returnDestinationOption.label }}
+                  {{
+                    order.returnDestination
+                      ? returnDestinationOption.label
+                      : '—'
+                  }}
                 </span>
                 <button
                   type="button"

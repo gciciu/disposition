@@ -12,7 +12,6 @@ use App\Entity\DeliveryRoute;
 use App\Enum\DeliveryMethod;
 use App\Enum\DeliveryOrderStatus;
 use App\Enum\DeliveryProofType;
-use App\Enum\ReturnDestination;
 use App\Util\AddressFormatter;
 
 /**
@@ -143,11 +142,11 @@ class RouteCompletionPdfBuilder
 
     private function buildReturn(DeliveryOrder $order, ?string $customerRemark): RouteCompletionPdfReturn
     {
-        $destination = $order->getReturnDestination() ?? ReturnDestination::WarehouseReturn;
+        $destination = $order->getReturnDestination();
 
         return new RouteCompletionPdfReturn(
             position: $order->getPosition(),
-            returnType: $destination->labelDe(),
+            returnType: $destination?->labelDe() ?? '',
             clientName: $order->getClientName(),
             address: AddressFormatter::withoutCountry(
                 $order->getFormattedAddress() ?? $order->getAddress(),

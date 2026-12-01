@@ -834,6 +834,29 @@ class DeliveryOrder
     }
 
     /**
+     * Pickup-only stop — true when any remark mentions Abholung / pickup
+     * (used to choose the pickup announcement email instead of Lieferankündigung).
+     */
+    public function isPickupOnly(): bool
+    {
+        foreach ($this->comments as $comment) {
+            $text = trim((string) ($comment['text'] ?? ''));
+            if ('' === $text) {
+                continue;
+            }
+
+            if (false !== mb_stripos($text, 'ABHOLUNG')
+                || false !== mb_stripos($text, 'PICKUP')
+                || 1 === preg_match('/\bnur\s+abhol/iu', $text)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Partial delivery — some products were not handed over (return goods).
      */
     public function isPartialDelivery(): bool
@@ -861,17 +884,19 @@ class DeliveryOrder
     }
 
     /**
-     * True when undelivered / exchanged goods need a warehouse disposition (Retourschein).
+     * True when undelivered / exchanged / pickup goods need a warehouse disposition (Retourschein).
+     * Destination itself is set only by admin (empty by default).
      */
     public function needsReturnDestination(): bool
     {
         return DeliveryOrderStatus::Refused === $this->status
             || $this->isExchange()
+            || $this->isPickupOnly()
             || $this->isPartialDelivery();
     }
 
     /**
-     * Products that go back (full stop on refuse/exchange, undelivered subset on partial).
+     * Products that go back (full stop on refuse/exchange/pickup, undelivered subset on partial).
      *
      * @return list<string>
      */
@@ -920,6 +945,7 @@ class DeliveryOrder
      *     accessoryProductIndexes: list<int>|null,
      *     status: string,
      *     isExchange: bool,
+     *     isPickupOnly: bool,
      *     completedAt: string|null,
      *     proofType: string|null,
      *     deliveryMethod: string|null,
@@ -965,6 +991,7 @@ class DeliveryOrder
             'accessoryProductIndexes' => $this->accessoryProductIndexes,
             'status' => $this->status->value,
             'isExchange' => $this->isExchange(),
+            'isPickupOnly' => $this->isPickupOnly(),
             'completedAt' => $this->completedAt?->format(\DateTimeInterface::ATOM),
             'proofType' => $this->proofType?->value,
             'deliveryMethod' => $this->deliveryMethod?->value,
