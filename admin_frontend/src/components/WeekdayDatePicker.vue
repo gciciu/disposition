@@ -501,7 +501,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Hide the browser's native empty-date glyphs (incl. focused "дд.мм.гггг") so only the overlay placeholder shows. */
+/* Hide the browser's native empty-date glyphs (incl. focused "dd.mm.yyyy") so only the overlay placeholder shows. */
 .weekday-date-picker__input--empty::-webkit-datetime-edit {
   color: transparent;
 }

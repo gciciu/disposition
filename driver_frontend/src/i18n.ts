@@ -69,33 +69,25 @@ export function translateApiError(
   const normalized = message.trim().toLowerCase();
 
   if (
-    normalized.includes("неверный логин") ||
     normalized.includes("invalid login") ||
     normalized.includes("invalid credentials")
   ) {
     return t("errors.invalidCredentials");
   }
 
-  if (normalized.includes("отключена") || normalized.includes("account disabled")) {
+  if (normalized.includes("account disabled")) {
     return t("errors.accountDisabled");
   }
 
-  if (
-    normalized.includes("сессия истекла") ||
-    normalized.includes("session expired")
-  ) {
+  if (normalized.includes("session expired")) {
     return t("errors.sessionExpired");
   }
 
-  if (
-    normalized.includes("пароли не совпадают") ||
-    normalized.includes("passwords do not match")
-  ) {
+  if (normalized.includes("passwords do not match")) {
     return t("password.mismatch");
   }
 
   if (
-    normalized.includes("не короче 8") ||
     normalized.includes("at least 8") ||
     normalized.includes("mindestens 8")
   ) {
@@ -103,7 +95,6 @@ export function translateApiError(
   }
 
   if (
-    normalized.includes("укажите новый пароль") ||
     normalized.includes("please enter a new password") ||
     normalized.includes("new password")
   ) {
@@ -124,7 +115,7 @@ export function translateApiError(
     return t("routes.startRequired");
   }
 
-  if (normalized.includes("ошибка запроса") || normalized.includes("request failed")) {
+  if (normalized.includes("request failed")) {
     return t(fallbackKey);
   }
 

@@ -4,7 +4,7 @@ Stack:
 - `backend` — Symfony 7.x + PHP 8.4 + MySQL 8 (native)
 - `mercure` — official Mercure hub binary (driver → admin live updates, port 3000)
 - `mailpit` — local SMTP catcher for email tests (SMTP 1025, UI 8025)
-- `admin_frontend` — Tauri + Vue 3 + Tailwind 4, UI на базе [Admin One](https://github.com/justboil/admin-one-vue-tailwind) (port 1420)
+- `admin_frontend` — Tauri + Vue 3 + Tailwind 4, UI based on [Admin One](https://github.com/justboil/admin-one-vue-tailwind) (port 1420)
 - `driver_frontend` — Tauri + Vue + Tailwind (port 1430); Android APK can self-update via `/api/driver/app-version` + `/api/driver/app.apk`
 
 ## Prerequisites
@@ -163,8 +163,8 @@ php bin/console lexik:jwt:check-config
 
 Roles:
 - `ROLE_SUPER_ADMIN` — Administrator
-- `ROLE_ADMIN` — админ
-- `ROLE_COURIER` — курьер
+- `ROLE_ADMIN` — Admin
+- `ROLE_COURIER` — Courier
 
 Admin panel (`admin_frontend`) allows only `ROLE_SUPER_ADMIN` and `ROLE_ADMIN`.
 
@@ -173,36 +173,36 @@ Seed users:
 | Role | Email | Password |
 |------|-------|----------|
 | Administrator | `superadmin@delivery.local` | `SuperAdmin123!` |
-| Админ | `admin@delivery.local` | `Admin123!` |
-| Курьер | `courier@delivery.local` | `Courier123!` |
+| Admin | `admin@delivery.local` | `Admin123!` |
+| Courier | `courier@delivery.local` | `Courier123!` |
 
 Create / update a super admin manually:
 
 ```bash
 cd backend
 php bin/console app:user:create-super-admin email@example.com secretPassword
-php bin/console app:user:create-super-admin email@example.com secretPassword --name="Имя" --force
+php bin/console app:user:create-super-admin email@example.com secretPassword --name="Name" --force
 ```
 
 API:
 - `POST /api/login` — `{ "email", "password" }` → JWT
-- `GET /api/me` — текущий пользователь (Bearer token)
-- `^/api/admin` — только админы
-- `GET /api/admin/routes` — список маршрутов
-- `GET /api/admin/routes/{id}` — маршрут с заказами
-- `PUT /api/admin/routes/{id}` — обновить маршрут (`{ "courierId"?, "warehouseId"? }`; при смене склада пересчёт времени/дистанции)
-- `POST /api/admin/routes/import` — импорт PDF маршрута (`multipart/form-data`, поле `file`; только первая таблица; адреса проверяются через Google Geocoding; склад по умолчанию)
-- `DELETE /api/admin/routes/{id}` — удаление маршрута вместе с заказами
-- `GET /api/admin/warehouses` — список складов
-- `POST /api/admin/warehouses` — создать склад (`{ "name", "address", "placeId?" }`)
-- `GET /api/admin/warehouses/{id}` — склад
-- `PUT /api/admin/warehouses/{id}` — обновить склад
-- `DELETE /api/admin/warehouses/{id}` — удалить склад
-- `GET /api/admin/maps/autocomplete?input=…` — подсказки адресов Google Places
-- `POST /api/admin/email/test` — тестовая отправка email (`{ "to"? }`; без `to` — email текущего админа)
-- `POST /api/admin/email/test-confirmation` — тестовая Lieferbestätigung с demo-PDF (`{ "to"? }`)
-- `GET /api/driver/routes` — маршруты текущего курьера
-- `GET /api/driver/routes/{id}` — детали назначенного маршрута
+- `GET /api/me` — current user (Bearer token)
+- `^/api/admin` — admins only
+- `GET /api/admin/routes` — route list
+- `GET /api/admin/routes/{id}` — route with orders
+- `PUT /api/admin/routes/{id}` — update route (`{ "courierId"?, "warehouseId"? }`; changing warehouse recalculates time/distance)
+- `POST /api/admin/routes/import` — import route PDF (`multipart/form-data`, `file` field; first table only; addresses validated via Google Geocoding; default warehouse)
+- `DELETE /api/admin/routes/{id}` — delete route and its orders
+- `GET /api/admin/warehouses` — warehouse list
+- `POST /api/admin/warehouses` — create warehouse (`{ "name", "address", "placeId?" }`)
+- `GET /api/admin/warehouses/{id}` — warehouse
+- `PUT /api/admin/warehouses/{id}` — update warehouse
+- `DELETE /api/admin/warehouses/{id}` — delete warehouse
+- `GET /api/admin/maps/autocomplete?input=…` — Google Places address suggestions
+- `POST /api/admin/email/test` — send test email (`{ "to"? }`; without `to` uses the current admin email)
+- `POST /api/admin/email/test-confirmation` — test Lieferbestätigung with demo PDF (`{ "to"? }`)
+- `GET /api/driver/routes` — routes for the current courier
+- `GET /api/driver/routes/{id}` — details of an assigned route
 
 ### Email (Mailpit)
 
@@ -227,12 +227,12 @@ For production set a real `smtp://user:pass@host:587` and `MAIL_FROM`. Locally y
 
 ### Google Maps
 
-В Google Cloud Console включите **Geocoding API**, **Routes API** и **Places API** (плюс **Maps Static API**), создайте API key.
+In Google Cloud Console enable **Geocoding API**, **Routes API**, and **Places API** (plus **Maps Static API**), then create an API key.
 
-Задайте ключ в `backend/.env.local`:
+Set the key in `backend/.env.local`:
 
 ```
 GOOGLE_MAPS_API_KEY=your_key_here
 ```
 
-Ключ используется при импорте PDF-маршрутов (проверка адресов и расчёт времени/расстояния между остановками), а также для автозаполнения и валидации адресов складов.
+The key is used when importing route PDFs (address validation and time/distance between stops), and for warehouse address autocomplete and validation.

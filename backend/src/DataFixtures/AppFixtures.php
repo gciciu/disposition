@@ -28,14 +28,14 @@ class AppFixtures extends Fixture
             ],
             [
                 'email' => 'admin@delivery.local',
-                'name' => 'Админ',
+                'name' => 'Admin',
                 'password' => 'Admin123!',
                 'roles' => [UserRole::Admin->value],
                 'isCourier' => false,
             ],
             [
                 'email' => 'courier@delivery.local',
-                'name' => 'Курьер',
+                'name' => 'Courier',
                 'password' => 'Courier123!',
                 'roles' => [UserRole::Courier->value],
                 'isCourier' => true,

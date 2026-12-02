@@ -60,7 +60,7 @@ class JwtAuthenticationSubscriber implements EventSubscriberInterface
     public function onAuthenticationFailure(AuthenticationFailureEvent $event): void
     {
         $raw = strtolower($event->getException()->getMessageKey() ?: '');
-        $message = str_contains($raw, 'disabled') || str_contains($raw, 'отключена')
+        $message = str_contains($raw, 'disabled')
             ? 'Account disabled'
             : 'Invalid login or password';
 
