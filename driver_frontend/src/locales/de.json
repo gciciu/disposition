@@ -43,6 +43,7 @@
     "startedAt": "Gestartet: {time}",
     "today": "Heute",
     "todayOnlyHint": "Aktionen sind nur für die heutige Route verfügbar.",
+    "futureOnlyHint": "Diese Route kann am geplanten Tag oder später gestartet werden.",
     "backToList": "Alle Routen",
     "backToStops": "Zurück zur Liste",
     "openMaps": "Route in Google Maps öffnen",

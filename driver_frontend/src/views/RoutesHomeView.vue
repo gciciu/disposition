@@ -79,7 +79,14 @@ const canPartialDelivery = computed(() => {
   return selected > 0 && selected < total;
 });
 
-const hasRoutes = computed(() => routes.value.length > 0);
+/** Hide finished routes from earlier days; keep today's so "continue" stays available. */
+const visibleRoutes = computed(() =>
+  routes.value.filter(
+    (route) => !route.completedAt || isTodayScheduled(route.scheduledDate),
+  ),
+);
+
+const hasRoutes = computed(() => visibleRoutes.value.length > 0);
 
 const selectedOrder = computed(() => {
   if (!detail.value || selectedOrderId.value === null) {
@@ -98,6 +105,10 @@ const localTodayKey = () => {
 
 const isTodayScheduled = (scheduledDate: string | null | undefined) =>
   Boolean(scheduledDate) && scheduledDate === localTodayKey();
+
+/** Today or earlier — unfinished past routes can still be worked the next day. */
+const isDueOrOverdue = (scheduledDate: string | null | undefined) =>
+  Boolean(scheduledDate) && scheduledDate <= localTodayKey();
 
 const canContinueRoute = (route: RouteListItem) =>
   Boolean(route.completedAt) && isTodayScheduled(route.scheduledDate);
@@ -197,19 +208,19 @@ const isRouteCompleted = computed(() => Boolean(detail.value?.completedAt));
 const canOpenMaps = computed(
   () => Boolean(detail.value?.mapsUrl) && !isRouteCompleted.value,
 );
-const isSelectedRouteToday = computed(() =>
-  isTodayScheduled(detail.value?.scheduledDate),
+const isSelectedRouteDueOrOverdue = computed(() =>
+  isDueOrOverdue(detail.value?.scheduledDate),
 );
 const canStartRoute = computed(
   () =>
     Boolean(detail.value) &&
-    isSelectedRouteToday.value &&
+    isSelectedRouteDueOrOverdue.value &&
     !isRouteStarted.value &&
     !isRouteCompleted.value,
 );
 const deliveryActionsEnabled = computed(
   () =>
-    isSelectedRouteToday.value &&
+    isSelectedRouteDueOrOverdue.value &&
     isRouteStarted.value &&
     !isRouteCompleted.value,
 );
@@ -227,7 +238,7 @@ const allOrdersFinal = computed(() => {
 });
 const canFinishRoute = computed(
   () =>
-    isSelectedRouteToday.value &&
+    isSelectedRouteDueOrOverdue.value &&
     isRouteStarted.value &&
     !isRouteCompleted.value,
 );
@@ -948,7 +959,7 @@ watch(
     <template v-else-if="selectedId === null">
       <div class="route-list">
         <div
-          v-for="route in routes"
+          v-for="route in visibleRoutes"
           :key="route.id"
           class="route-card"
           :class="{ 'route-card--today': isTodayScheduled(route.scheduledDate) }"
@@ -1019,7 +1030,7 @@ watch(
       <template v-else-if="detail">
         <div class="driver-routes__actions">
           <button
-            v-if="routes.length > 1"
+            v-if="visibleRoutes.length > 1"
             class="btn btn--ghost btn--compact"
             type="button"
             @click="backToList"
@@ -1049,8 +1060,8 @@ watch(
         <p v-if="isRouteCompleted" class="route-status route-status--done">
           {{ t("routes.completed") }}
         </p>
-        <p v-else-if="!isSelectedRouteToday" class="route-status">
-          {{ t("routes.todayOnlyHint") }}
+        <p v-else-if="!isSelectedRouteDueOrOverdue" class="route-status">
+          {{ t("routes.futureOnlyHint") }}
         </p>
         <p v-else-if="!isRouteStarted" class="route-status">
           {{ t("routes.startHint") }}

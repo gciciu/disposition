@@ -105,7 +105,7 @@ class DriverRouteController extends AbstractController
                 return $this->json(['error' => 'Route is already started'], Response::HTTP_CONFLICT);
             }
 
-            $this->assertRouteScheduledForToday($route);
+            $this->assertRouteDueOrOverdue($route);
 
             $payload = $this->readJsonPayload($request);
 
@@ -151,7 +151,7 @@ class DriverRouteController extends AbstractController
                 return $this->json(['error' => 'Route not found'], Response::HTTP_NOT_FOUND);
             }
 
-            $this->assertRouteScheduledForToday($route);
+            $this->assertRouteDueOrOverdue($route);
             $this->routeFinish->finish($route);
 
             return $this->json(['route' => $route->toArray()]);
@@ -179,6 +179,7 @@ class DriverRouteController extends AbstractController
                 return $this->json(['error' => 'Route not found'], Response::HTTP_NOT_FOUND);
             }
 
+            // Reopen is for the current working day; unfinished past routes stay open as-is.
             $this->assertRouteScheduledForToday($route);
             $this->routeFinish->continueRoute($route);
 
@@ -645,7 +646,20 @@ class DriverRouteController extends AbstractController
             throw new ConflictHttpException('Route is already completed');
         }
 
-        $this->assertRouteScheduledForToday($route);
+        $this->assertRouteDueOrOverdue($route);
+    }
+
+    /**
+     * Driver work is allowed on today's route and on unfinished routes from earlier days.
+     */
+    private function assertRouteDueOrOverdue(DeliveryRoute $route): void
+    {
+        $scheduled = $route->getScheduledDate();
+        $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+
+        if (null === $scheduled || $scheduled->format('Y-m-d') > $today) {
+            throw new ConflictHttpException('Actions are only allowed on due or overdue routes');
+        }
     }
 
     private function assertRouteScheduledForToday(DeliveryRoute $route): void

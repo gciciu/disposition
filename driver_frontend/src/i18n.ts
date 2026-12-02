@@ -102,6 +102,13 @@ export function translateApiError(
   }
 
   if (
+    normalized.includes("actions are only allowed on due or overdue routes") ||
+    normalized.includes("due or overdue")
+  ) {
+    return t("routes.futureOnlyHint");
+  }
+
+  if (
     normalized.includes("actions are only allowed on today's route") ||
     normalized.includes("today's route")
   ) {
