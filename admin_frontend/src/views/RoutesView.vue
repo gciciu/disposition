@@ -27,6 +27,7 @@ import RouteWeekCard from '@/components/RouteWeekCard.vue'
 import RouteAssignModal from '@/components/RouteAssignModal.vue'
 import api, { showApiError } from '@/api.js'
 import { applyRouteListPatch, useRealtime } from '@/composables/useRealtime.js'
+import { routeCompletionPdfFilename } from '@/utils/routePdfFilename.js'
 
 const WEEK_FILTER_ALL = 'all'
 
@@ -252,7 +253,7 @@ const downloadCompletionPdf = async (route) => {
     const url = URL.createObjectURL(data)
     const link = document.createElement('a')
     link.href = url
-    link.download = `route_full_${route.id}.pdf`
+    link.download = routeCompletionPdfFilename(route.name, route.id)
     link.click()
     URL.revokeObjectURL(url)
   } catch (e) {

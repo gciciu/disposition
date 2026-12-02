@@ -95,7 +95,8 @@
         .col-date { width: 9%; }
         .col-time { width: 6%; }
         .col-delivered { width: 7%; }
-        .col-sign { width: 12%; }
+        /* Keep Unterschrift column fixed — same width as route_full_33 reference. */
+        .col-sign { width: 12%; text-align: center; vertical-align: top; }
         .col-remarks { width: 12%; }
 
         .client-name {
@@ -117,9 +118,27 @@
             margin: 0 0 2px;
         }
 
+        .signature {
+            text-align: center;
+            vertical-align: top;
+        }
+
+        /* Fixed slot so the column width/height do not follow the canvas size. */
+        .signature-slot {
+            width: 112px;
+            height: 56px;
+            margin: 0 auto;
+            text-align: center;
+            overflow: hidden;
+        }
+
         .signature img {
-            max-width: 120px;
-            max-height: 60px;
+            display: block;
+            margin: 0 auto;
+            max-width: 112px;
+            max-height: 56px;
+            width: auto;
+            height: auto;
             border: none;
             background: transparent;
         }
@@ -243,7 +262,9 @@
                     <td class="col-delivered">{{ stop.delivered ? 'Ja' : 'Nein' }}</td>
                     <td class="col-sign signature">
                         {% if stop.signatureImageDataUri %}
-                            <img src="{{ stop.signatureImageDataUri }}" alt="Unterschrift">
+                            <div class="signature-slot">
+                                <img src="{{ stop.signatureImageDataUri }}" alt="Unterschrift">
+                            </div>
                         {% else %}
                             —
                         {% endif %}

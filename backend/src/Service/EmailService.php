@@ -124,7 +124,7 @@ class EmailService
     }
 
     /**
-     * Sends Lieferbestätigung PDF to the customer (Doc1 B — Abgestellt vor Ort).
+     * Sends left-on-site notification + Lieferbestätigung PDF (admin sample / legacy helper).
      *
      * @return array{to: string, subject: string, discarded: bool, filename: string}
      */
@@ -140,23 +140,22 @@ class EmailService
         $redirected = null !== $intended && strcasecmp(trim($to), $intended) !== 0;
 
         $subject = $this->withIntendedRecipientSuffix(
-            'Lieferbestätigung — '.$customerName.($isTest ? ' (Testdaten)' : ''),
+            'Lieferbenachrichtigung – Ware vor Ort abgestellt'.($isTest ? ' (Testdaten)' : ''),
             $intended,
             $to,
         );
-        $testNote = $isTest ? ' (Testdaten)' : '';
         $redirectNote = '';
         if ($redirected) {
             $redirectNote = "\n\n[Testmodus] Empfänger laut Auftrag: ".$intended
                 ." — E-Mail wurde an die Testadresse umgeleitet.\n";
         }
 
-        $text = "Guten Tag,\n\n"
-            ."anbei erhalten Sie die Lieferbestätigung für Ihre Lieferung".$testNote.".\n\n"
-            ."Ihre Ware wurde abgestellt / vor Ort hinterlassen."
-            .$redirectNote."\n\n"
-            ."Mit freundlichen Grüßen\n"
-            ."MySpiegel-Lieferservice\n";
+        $text = "Sehr geehrte Damen und Herren,\n\n"
+            ."vielen Dank für Ihre Bestellung bei myspiegel.de\n"
+            ."Leider konnte ich Sie heute nicht antreffen bei der Lieferung.\n"
+            ."Jedoch war es mir möglich die Ware bei Ihnen abzustellen an folgendem Ort:\n\n"
+            ."Wir bitten um Verständnis und bedanken uns für Ihre Mühe."
+            .$redirectNote."\n";
 
         $htmlRedirect = '';
         if ($redirected) {
@@ -165,12 +164,12 @@ class EmailService
                 .' — E-Mail wurde an die Testadresse umgeleitet.</em></p>';
         }
 
-        $html = '<p>Guten Tag,</p>'
-            .'<p>anbei erhalten Sie die <strong>Lieferbestätigung</strong> für Ihre Lieferung'
-            .($isTest ? ' (Testdaten)' : '').'.</p>'
-            .'<p>Ihre Ware wurde abgestellt / vor Ort hinterlassen.</p>'
-            .$htmlRedirect
-            .'<p>Mit freundlichen Grüßen<br>MySpiegel-Lieferservice</p>';
+        $html = '<p>Sehr geehrte Damen und Herren,</p>'
+            .'<p>vielen Dank für Ihre Bestellung bei myspiegel.de</p>'
+            .'<p>Leider konnte ich Sie heute nicht antreffen bei der Lieferung. '
+            .'Jedoch war es mir möglich die Ware bei Ihnen abzustellen an folgendem Ort:</p>'
+            .'<p>Wir bitten um Verständnis und bedanken uns für Ihre Mühe.</p>'
+            .$htmlRedirect;
 
         $result = $this->send($to, $subject, $text, $html, [
             [

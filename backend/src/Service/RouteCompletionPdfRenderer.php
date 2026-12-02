@@ -38,12 +38,19 @@ class RouteCompletionPdfRenderer
         return $this->mergePdfs([$coverPdf, $bodyPdf]);
     }
 
-    public function suggestedFilename(RouteCompletionPdfDocument $document, ?int $routeId = null): string
+    /**
+     * Build a filesystem-safe PDF name from the route display name
+     * (e.g. "KW 26/49 Курьер II" → "KW_26_49_Курьер_II.pdf").
+     */
+    public function suggestedFilename(string $routeName, ?int $routeId = null): string
     {
-        $date = preg_replace('/[^\d.\-]/', '', $document->header->reportDate) ?: 'report';
-        $idPart = null !== $routeId ? $routeId.'_' : '';
+        $slug = preg_replace('/[^\p{L}\p{N}\-_]+/u', '_', trim($routeName)) ?: '';
+        $slug = trim((string) $slug, '_');
+        if ('' === $slug) {
+            $slug = null !== $routeId ? 'route_'.$routeId : 'route';
+        }
 
-        return sprintf('route_full_%s%s.pdf', $idPart, $date);
+        return $slug.'.pdf';
     }
 
     /**

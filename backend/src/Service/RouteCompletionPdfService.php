@@ -46,8 +46,6 @@ class RouteCompletionPdfService
 
     public function suggestedFilename(DeliveryRoute $route, ?RouteCompletionPdfDocument $document = null): string
     {
-        $document ??= $this->buildDocument($route);
-
-        return $this->renderer->suggestedFilename($document, $route->getId());
+        return $this->renderer->suggestedFilename($route->getName(), $route->getId());
     }
 }

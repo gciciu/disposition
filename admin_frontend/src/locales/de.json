@@ -404,7 +404,7 @@
     "pdfReportRecipientEmailHelp": "Nach Abschluss einer Tour wird der Tourabschlussbericht als PDF an diese Adresse gesendet. Leer lassen, um den Versand zu deaktivieren.",
     "pdfReportRecipientEmailPlaceholder": "berichte{'@'}beispiel.de",
     "confirmationEmailMode": "E-Mail-Modus",
-    "confirmationEmailModeHelp": "Wenn die Ware vor Ort abgestellt und fotografiert wurde, wird die Lieferbestätigung als PDF im Test- oder Produktivmodus gesendet. Standard ist der Testmodus.",
+    "confirmationEmailModeHelp": "Empfänger für Kundenbenachrichtigungen (Abgestellt vor Ort, Beim Nachbarn, Ankündigungen). Standard ist der Testmodus.",
     "confirmationEmailModeTest": "Test",
     "confirmationEmailModeClient": "Produktiv",
     "confirmationEmailTestRecipient": "Test-E-Mail",

@@ -36,6 +36,7 @@ import api, { showApiError } from '@/api.js'
 import { useRealtime } from '@/composables/useRealtime.js'
 import { withoutCountry } from '@/utils/address.js'
 import { commentRowClass } from '@/utils/commentColors.js'
+import { routeCompletionPdfFilename } from '@/utils/routePdfFilename.js'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -785,6 +786,18 @@ const needsReturnDestination = (order) =>
   order?.status === 'refused' ||
   isPartialDelivery(order)
 
+const positionBadgeClass = (order) => {
+  if (needsReturnDestination(order)) {
+    return order.returnDestination
+      ? 'bg-yellow-500 text-white'
+      : 'bg-red-600 text-white'
+  }
+  if (order.status === 'delivered') {
+    return 'bg-emerald-600 text-white'
+  }
+  return 'bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-slate-200'
+}
+
 const deliveryMethodLabel = (order) => {
   switch (order.deliveryMethod) {
     case 'personal':
@@ -886,7 +899,7 @@ const downloadCompletionPdf = async () => {
     const url = URL.createObjectURL(data)
     const link = document.createElement('a')
     link.href = url
-    link.download = `route_full_${detail.value.id}.pdf`
+    link.download = routeCompletionPdfFilename(detail.value.name, detail.value.id)
     link.click()
     URL.revokeObjectURL(url)
   } catch (e) {
@@ -1169,17 +1182,10 @@ watch(
                 class="cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-800/60"
                 @click="openOrderDetail(order)"
               >
-                <td :data-label="'#'">
+                <td class="lg:align-top" :data-label="'#'">
                   <span
                     class="inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold"
-                    :class="{
-                      'bg-yellow-500 text-white': isPartialDelivery(order),
-                      'bg-emerald-600 text-white':
-                        order.status === 'delivered' && !isPartialDelivery(order),
-                      'bg-red-600 text-white': order.status === 'refused',
-                      'bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-slate-200':
-                        order.status !== 'delivered' && order.status !== 'refused',
-                    }"
+                    :class="positionBadgeClass(order)"
                   >
                     {{ order.position }}
                   </span>
@@ -1231,8 +1237,8 @@ watch(
                         class="inline-flex max-w-full rounded-full px-2.5 py-0.5 text-xs font-semibold"
                         :class="
                           order.returnDestination
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200'
-                            : 'bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-400'
+                            ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-950/50 dark:text-yellow-200'
+                            : 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
                         "
                       >
                         {{

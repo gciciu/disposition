@@ -14,6 +14,8 @@ class DeliveryAnnouncementMailer
 {
     public const SUBJECT = 'Lieferankündigung – Ihre Bestellung bei myspiegel.de';
 
+    public const SUBJECT_PICKUP = 'Lieferverzögerung – Ihre Bestellung bei myspiegel.de';
+
     public function __construct(
         private readonly EmailService $emailService,
         private readonly AppSettingsService $settings,
@@ -24,9 +26,10 @@ class DeliveryAnnouncementMailer
     }
 
     /**
-     * Sends Lieferankündigung for one order. Throws on validation / send failures
-     * when $strict is true (manual API). When $strict is false (cron), returns a
-     * skip/fail result without throwing for expected skip cases.
+     * Sends day-before announcement for one order (delivery or pickup-only).
+     * Throws on validation / send failures when $strict is true (manual API).
+     * When $strict is false (cron), returns a skip/fail result without throwing
+     * for expected skip cases.
      *
      * @return array{
      *     status: 'sent'|'skipped'|'failed',
@@ -78,17 +81,28 @@ class DeliveryAnnouncementMailer
         $arrivalTime = $arrivalTimes[$order->getId()] ?? null;
         $timeWindow = $this->resolveTimeWindow($arrivalTime);
         $driverName = $this->formatDriverName($driverDisplayName);
+        $pickupOnly = $order->isPickupOnly();
 
-        $htmlBody = $this->twig->render('email/delivery_announcement.html.twig', [
-            'driver_name' => $driverName,
-            'time_window' => $timeWindow,
-        ]);
-        $textBody = $this->buildTextBody($driverName, $timeWindow);
+        if ($pickupOnly) {
+            $htmlBody = $this->twig->render('email/pickup_announcement.html.twig', [
+                'driver_name' => $driverName,
+                'time_window' => $timeWindow,
+            ]);
+            $textBody = $this->buildPickupTextBody($driverName, $timeWindow);
+            $baseSubject = self::SUBJECT_PICKUP;
+        } else {
+            $htmlBody = $this->twig->render('email/delivery_announcement.html.twig', [
+                'driver_name' => $driverName,
+                'time_window' => $timeWindow,
+            ]);
+            $textBody = $this->buildTextBody($driverName, $timeWindow);
+            $baseSubject = self::SUBJECT;
+        }
 
         $from = new Address($driverEmail, $driverDisplayName);
 
         $subject = $this->emailService->withIntendedRecipientSuffix(
-            self::SUBJECT,
+            $baseSubject,
             $clientEmail,
             $to,
         );
@@ -168,6 +182,18 @@ class DeliveryAnnouncementMailer
             .'Bitte beachten Sie, dass wir Ihre Ware im Rahmen einer Route für Sie extra aus dem Werk'
             .' in Kassel versenden, um die Versandkosten so gering wie möglich für Sie zu halten und'
             ." können daher leider keine genaueren Termine festlegen.\n\n"
+            ."Vielen Dank für Ihr Verständnis.\n";
+    }
+
+    private function buildPickupTextBody(string $driverName, string $timeWindow): string
+    {
+        return "Sehr geehrte Damen und Herren,\n\n"
+            ."vielen Dank für Ihre Bestellung bei myspiegel.de\n"
+            .'Mein Name ist '.$driverName.' und ich bin für die Abholung Ihrer bestellten Ware verantwortlich.'
+            ."\nIch werde voraussichtlich Morgen zwischen ".$timeWindow." Uhr Ihre Ware abholen.\n\n"
+            .'Sollten Sie nicht vor Ort sein, können Sie die abzuholende Ware gerne bei einem Nachbarn'
+            .' zwischenlagern oder an einem sicheren Ort bei sich zu Hause deponieren.'
+            ." In diesem Fall bitte ich um eine kurze Rückinfo Ihrerseits als Antwort auf diese Mail.\n\n"
             ."Vielen Dank für Ihr Verständnis.\n";
     }
 

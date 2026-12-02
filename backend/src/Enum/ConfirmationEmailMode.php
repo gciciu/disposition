@@ -3,7 +3,7 @@
 namespace App\Enum;
 
 /**
- * Where to send Lieferbestätigung after left_on_site delivery.
+ * Where to send customer outcome emails (left_on_site / neighbor) and announcements.
  */
 enum ConfirmationEmailMode: string
 {

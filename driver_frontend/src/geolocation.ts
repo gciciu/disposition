@@ -13,6 +13,20 @@ export class GeolocationError extends Error {
   }
 }
 
+function mapGeoError(error: GeolocationPositionError): GeolocationError {
+  switch (error.code) {
+    case error.PERMISSION_DENIED:
+      return new GeolocationError("denied", "Location permission was denied");
+    case error.TIMEOUT:
+      return new GeolocationError("timeout", "Location request timed out");
+    default:
+      return new GeolocationError(
+        "unavailable",
+        "Could not determine current location",
+      );
+  }
+}
+
 export function getCurrentPosition(): Promise<GeoPosition> {
   if (typeof navigator === "undefined" || !navigator.geolocation) {
     return Promise.reject(
@@ -29,28 +43,7 @@ export function getCurrentPosition(): Promise<GeoPosition> {
         });
       },
       (error) => {
-        switch (error.code) {
-          case error.PERMISSION_DENIED:
-            reject(
-              new GeolocationError(
-                "denied",
-                "Location permission was denied",
-              ),
-            );
-            break;
-          case error.TIMEOUT:
-            reject(
-              new GeolocationError("timeout", "Location request timed out"),
-            );
-            break;
-          default:
-            reject(
-              new GeolocationError(
-                "unavailable",
-                "Could not determine current location",
-              ),
-            );
-        }
+        reject(mapGeoError(error));
       },
       {
         enableHighAccuracy: true,
@@ -59,4 +52,40 @@ export function getCurrentPosition(): Promise<GeoPosition> {
       },
     );
   });
+}
+
+/** Continuous GPS updates. Returns an unsubscribe function. */
+export function watchPosition(
+  onUpdate: (position: GeoPosition) => void,
+  onError?: (error: GeolocationError) => void,
+  options?: PositionOptions,
+): () => void {
+  if (typeof navigator === "undefined" || !navigator.geolocation) {
+    onError?.(
+      new GeolocationError("unsupported", "Geolocation is not available"),
+    );
+    return () => undefined;
+  }
+
+  const watchId = navigator.geolocation.watchPosition(
+    (position) => {
+      onUpdate({
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+      });
+    },
+    (error) => {
+      onError?.(mapGeoError(error));
+    },
+    {
+      enableHighAccuracy: true,
+      timeout: 20000,
+      maximumAge: 5000,
+      ...options,
+    },
+  );
+
+  return () => {
+    navigator.geolocation.clearWatch(watchId);
+  };
 }

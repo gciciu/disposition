@@ -98,6 +98,67 @@ const clearPad = (markEmpty = true) => {
   }
 };
 
+/** Crop transparent margins so the saved PNG fits the ink. */
+const cropToInk = (source: HTMLCanvasElement): HTMLCanvasElement => {
+  const sourceCtx = source.getContext("2d");
+  if (!sourceCtx) {
+    return source;
+  }
+
+  const { width, height } = source;
+  const { data } = sourceCtx.getImageData(0, 0, width, height);
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const alpha = data[(y * width + x) * 4 + 3];
+      if (alpha === 0) {
+        continue;
+      }
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+
+  if (maxX < minX || maxY < minY) {
+    return source;
+  }
+
+  const padding = Math.max(2, Math.round((window.devicePixelRatio || 1) * 4));
+  const left = Math.max(0, minX - padding);
+  const top = Math.max(0, minY - padding);
+  const right = Math.min(width - 1, maxX + padding);
+  const bottom = Math.min(height - 1, maxY + padding);
+  const cropWidth = right - left + 1;
+  const cropHeight = bottom - top + 1;
+
+  const cropped = document.createElement("canvas");
+  cropped.width = cropWidth;
+  cropped.height = cropHeight;
+  const croppedCtx = cropped.getContext("2d");
+  if (!croppedCtx) {
+    return source;
+  }
+  croppedCtx.drawImage(
+    source,
+    left,
+    top,
+    cropWidth,
+    cropHeight,
+    0,
+    0,
+    cropWidth,
+    cropHeight,
+  );
+  return cropped;
+};
+
 const confirm = async () => {
   const canvas = canvasRef.value;
   if (!canvas || empty.value || submitting.value) {
@@ -105,8 +166,9 @@ const confirm = async () => {
   }
   submitting.value = true;
   try {
+    const cropped = cropToInk(canvas);
     const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((result) => resolve(result), "image/png");
+      cropped.toBlob((result) => resolve(result), "image/png");
     });
     if (!blob) {
       return;

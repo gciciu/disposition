@@ -238,6 +238,11 @@ class RouteCompletionPdfBuilder
         $width = imagesx($image);
         $height = imagesy($image);
 
+        $minX = $width;
+        $minY = $height;
+        $maxX = -1;
+        $maxY = -1;
+
         for ($y = 0; $y < $height; ++$y) {
             for ($x = 0; $x < $width; ++$x) {
                 $rgba = imagecolorat($image, $x, $y);
@@ -247,7 +252,51 @@ class RouteCompletionPdfBuilder
                 // Near-white pad background from the signature canvas.
                 if ($r > 245 && $g > 245 && $b > 245) {
                     imagesetpixel($image, $x, $y, $transparent);
+                    continue;
                 }
+                $minX = min($minX, $x);
+                $minY = min($minY, $y);
+                $maxX = max($maxX, $x);
+                $maxY = max($maxY, $y);
+            }
+        }
+
+        // Crop to ink, then fit the fixed PDF signature slot so the column never grows.
+        if ($maxX >= $minX && $maxY >= $minY) {
+            $pad = 2;
+            $cropX = max(0, $minX - $pad);
+            $cropY = max(0, $minY - $pad);
+            $cropW = min($width - $cropX, ($maxX - $minX + 1) + (2 * $pad));
+            $cropH = min($height - $cropY, ($maxY - $minY + 1) + (2 * $pad));
+            $cropped = imagecreatetruecolor($cropW, $cropH);
+            if (false !== $cropped) {
+                imagealphablending($cropped, false);
+                imagesavealpha($cropped, true);
+                $clear = imagecolorallocatealpha($cropped, 0, 0, 0, 127);
+                imagefilledrectangle($cropped, 0, 0, $cropW, $cropH, $clear);
+                imagecopy($cropped, $image, 0, 0, $cropX, $cropY, $cropW, $cropH);
+                imagedestroy($image);
+                $image = $cropped;
+                $width = $cropW;
+                $height = $cropH;
+            }
+        }
+
+        $maxDisplayW = 224; // 2× CSS slot (112×56) for sharper print
+        $maxDisplayH = 112;
+        if ($width > $maxDisplayW || $height > $maxDisplayH) {
+            $scale = min($maxDisplayW / $width, $maxDisplayH / $height);
+            $fitW = max(1, (int) round($width * $scale));
+            $fitH = max(1, (int) round($height * $scale));
+            $fitted = imagecreatetruecolor($fitW, $fitH);
+            if (false !== $fitted) {
+                imagealphablending($fitted, false);
+                imagesavealpha($fitted, true);
+                $clear = imagecolorallocatealpha($fitted, 0, 0, 0, 127);
+                imagefilledrectangle($fitted, 0, 0, $fitW, $fitH, $clear);
+                imagecopyresampled($fitted, $image, 0, 0, 0, 0, $fitW, $fitH, $width, $height);
+                imagedestroy($image);
+                $image = $fitted;
             }
         }
 

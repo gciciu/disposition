@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lieferbenachrichtigung – Ware vor Ort abgestellt</title>
+</head>
+<body style="margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#222;background:#ffffff;">
+    <div style="max-width:640px;margin:0 auto;padding:24px 20px;">
+        <p style="margin:0 0 16px;">Sehr geehrte Damen und Herren,</p>
+        <p style="margin:0 0 16px;">vielen Dank für Ihre Bestellung bei myspiegel.de</p>
+        <p style="margin:0 0 16px;">
+            Leider konnte ich Sie heute nicht antreffen bei der Lieferung.
+            Jedoch war es mir möglich die Ware bei Ihnen abzustellen an folgendem Ort:
+        </p>
+        {% if location_note %}
+        <p style="margin:0 0 16px;">{{ location_note }}</p>
+        {% endif %}
+        <p style="margin:0;">Wir bitten um Verständnis und bedanken uns für Ihre Mühe.</p>
+    </div>
+</body>
+</html>

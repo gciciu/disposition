@@ -404,7 +404,7 @@
     "pdfReportRecipientEmailHelp": "After a route is finished, the completion PDF is emailed to this address. Leave empty to disable sending.",
     "pdfReportRecipientEmailPlaceholder": "reports{'@'}example.com",
     "confirmationEmailMode": "Email mode",
-    "confirmationEmailModeHelp": "When goods are left on site with a photo, the Lieferbestätigung PDF is emailed in test or live mode. Default is test mode.",
+    "confirmationEmailModeHelp": "Recipient for customer notifications (left on site, neighbor delivery, announcements). Default is test mode.",
     "confirmationEmailModeTest": "Test",
     "confirmationEmailModeClient": "Live",
     "confirmationEmailTestRecipient": "Test email",

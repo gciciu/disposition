@@ -409,6 +409,7 @@ export type RouteOrder = {
   arrivalTime?: string | null;
   status: OrderStatus;
   isExchange?: boolean;
+  isPickupOnly?: boolean;
   returnDestination?:
     | "warehouse_return"
     | "warehouse_shelf"
@@ -445,6 +446,19 @@ export function fetchDriverRealtimeTicketRequest(routeId?: number | null) {
 export type RouteDetail = RouteListItem & {
   orders: RouteOrder[];
 };
+
+let cachedMapsApiKey: string | null = null;
+
+export function fetchMapsConfigRequest() {
+  if (cachedMapsApiKey) {
+    return Promise.resolve({ apiKey: cachedMapsApiKey });
+  }
+
+  return request<{ apiKey: string }>("/api/driver/maps/config").then((data) => {
+    cachedMapsApiKey = data.apiKey;
+    return data;
+  });
+}
 
 export function fetchMyRoutesRequest() {
   return request<{ routes: RouteListItem[] }>("/api/driver/routes");

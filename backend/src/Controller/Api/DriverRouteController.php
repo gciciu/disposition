@@ -10,13 +10,11 @@ use App\Enum\DeliveryMethod;
 use App\Enum\DeliveryProofType;
 use App\Enum\RouteOriginType;
 use App\Repository\DeliveryRouteRepository;
-use App\Service\AppSettingsService;
 use App\Service\DeliveryAnnouncementMailer;
-use App\Service\DeliveryConfirmationPdfService;
+use App\Service\DeliveryNotificationMailer;
 use App\Service\DeliveryProofService;
 use App\Service\DeliveryRouteMetricsService;
 use App\Service\DriverRealtimePublisher;
-use App\Service\EmailService;
 use App\Service\GoogleMapsService;
 use App\Service\RouteFinishService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -39,10 +37,8 @@ class DriverRouteController extends AbstractController
     public function __construct(
         private readonly DeliveryRouteRepository $routes,
         private readonly DeliveryProofService $proofService,
-        private readonly DeliveryConfirmationPdfService $confirmationPdf,
         private readonly DeliveryAnnouncementMailer $announcementMailer,
-        private readonly EmailService $emailService,
-        private readonly AppSettingsService $settings,
+        private readonly DeliveryNotificationMailer $notificationMailer,
         private readonly DeliveryRouteMetricsService $metrics,
         private readonly GoogleMapsService $googleMaps,
         private readonly DriverRealtimePublisher $realtime,
@@ -370,7 +366,7 @@ class DriverRouteController extends AbstractController
                 $neighborHouseNumber,
             );
 
-            $this->maybeSendLeftOnSiteConfirmation($updated);
+            $this->maybeSendOutcomeNotification($updated);
             $this->finishRouteIfAllStopsDone($updated->getRoute());
 
             return $this->json($this->orderMutationResponse($updated));
@@ -511,36 +507,19 @@ class DriverRouteController extends AbstractController
     }
 
     /**
-     * Doc1 B: send Lieferbestätigung when left_on_site.
+     * Auto-notify customer after neighbor / left_on_site completion.
      * Recipient comes from settings (test address by default, or client email).
      * Failures are swallowed so the driver completion is not blocked.
      */
-    private function maybeSendLeftOnSiteConfirmation(DeliveryOrder $order): void
+    private function maybeSendOutcomeNotification(DeliveryOrder $order): void
     {
-        if (DeliveryMethod::LeftOnSite !== $order->getDeliveryMethod()) {
-            return;
-        }
-
-        $clientEmail = trim((string) $order->getEmail());
-        $to = $this->settings->resolveConfirmationEmailRecipient(
-            '' !== $clientEmail ? $clientEmail : null,
-        );
-        if (null === $to) {
+        $method = $order->getDeliveryMethod();
+        if (DeliveryMethod::LeftOnSite !== $method && DeliveryMethod::Neighbor !== $method) {
             return;
         }
 
         try {
-            $pdf = $this->confirmationPdf->generatePdf($order);
-            $filename = $this->confirmationPdf->suggestedFilename($order);
-            $this->emailService->sendDeliveryConfirmation(
-                $to,
-                $pdf,
-                $filename,
-                $order->getClientName(),
-                false,
-                '' !== $clientEmail ? $clientEmail : null,
-            );
-            $this->proofService->markConfirmationEmailSent($order);
+            $this->notificationMailer->sendAfterDelivery($order);
         } catch (\Throwable) {
             // Best-effort: keep delivery completed even if mail fails.
         }

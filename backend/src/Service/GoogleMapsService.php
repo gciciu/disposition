@@ -26,6 +26,11 @@ class GoogleMapsService
         return '' !== trim($this->apiKey);
     }
 
+    public function getApiKey(): string
+    {
+        return trim($this->apiKey);
+    }
+
     /**
      * @return list<array{placeId: string, description: string, mainText: string, secondaryText: string}>
      */
