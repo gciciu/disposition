@@ -119,7 +119,7 @@ const isTodayScheduled = (scheduledDate: string | null | undefined) =>
 
 /** Today or earlier — unfinished past routes can still be worked the next day. */
 const isDueOrOverdue = (scheduledDate: string | null | undefined) =>
-  Boolean(scheduledDate) && scheduledDate <= localTodayKey();
+  scheduledDate ? scheduledDate <= localTodayKey() : false;
 
 const canContinueRoute = (route: RouteListItem) =>
   Boolean(route.completedAt) && isTodayScheduled(route.scheduledDate);

@@ -36,7 +36,7 @@ const canManageComment = computed(() => !isClosed.value && !props.readOnly);
 
 const newCommentId = () => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID().replaceAll("-", "");
+    return crypto.randomUUID().replace(/-/g, "");
   }
   return `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`;
 };
