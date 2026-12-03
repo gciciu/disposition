@@ -17,6 +17,8 @@ use App\Service\DeliveryRouteMetricsService;
 use App\Service\DriverRealtimePublisher;
 use App\Service\GoogleMapsService;
 use App\Service\RouteFinishService;
+use App\Util\AddressFormatter;
+use App\Util\BusinessTime;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -24,6 +26,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -273,12 +276,16 @@ class DriverRouteController extends AbstractController
                 );
             }
 
+            $previousArrivals = $route->computeArrivalTimes();
             $order->addArrivalDelayMinutes($deltaMinutes);
             $route->addDelayMinutes($deltaMinutes);
             $this->em->flush();
             $this->realtime->publishRouteDelayed($route);
 
-            return $this->json(['route' => $route->toArray()]);
+            return $this->json([
+                'route' => $route->toArray(),
+                'delayNotify' => $this->buildDelayNotifyPayload($route, $previousArrivals, $deltaMinutes),
+            ]);
         } catch (HttpExceptionInterface $e) {
             return $this->json(['error' => $e->getMessage()], $e->getStatusCode());
         }
@@ -415,6 +422,63 @@ class DriverRouteController extends AbstractController
     }
 
     /**
+     * Save courier comment without completing or refusing the stop.
+     */
+    #[Route(
+        '/{routeId}/orders/{orderId}/courier-comment',
+        name: 'api_driver_order_courier_comment',
+        methods: ['POST'],
+        requirements: ['routeId' => '\d+', 'orderId' => '\d+'],
+    )]
+    public function saveCourierComment(
+        int $routeId,
+        int $orderId,
+        Request $request,
+        #[CurrentUser] User $user,
+    ): JsonResponse {
+        try {
+            $courier = $this->requireCourier($user);
+            if ($courier instanceof JsonResponse) {
+                return $courier;
+            }
+
+            $order = $this->findAssignedOrder($routeId, $orderId, $courier);
+            if ($order instanceof JsonResponse) {
+                return $order;
+            }
+
+            $this->assertRouteStarted($order->getRoute());
+
+            if ($order->getStatus()->isFinal()) {
+                throw new ConflictHttpException('Order is already completed');
+            }
+
+            $payload = $this->readJsonPayload($request);
+            if (\array_key_exists('courierComments', $payload)) {
+                $comments = $payload['courierComments'];
+                if (!\is_array($comments)) {
+                    throw new BadRequestHttpException('courierComments must be an array');
+                }
+                $order->setCourierComments($comments);
+            } else {
+                // Backward-compatible single-string replace.
+                $courierComment = $this->parseCourierComment($payload['courierComment'] ?? null);
+                $order->setCourierComments(
+                    null === $courierComment
+                        ? []
+                        : [['id' => DeliveryOrder::newCommentId(), 'text' => $courierComment]],
+                );
+            }
+            $this->em->flush();
+            $this->realtime->publishOrderUpdated($order);
+
+            return $this->json($this->orderMutationResponse($order));
+        } catch (HttpExceptionInterface $e) {
+            return $this->json(['error' => $e->getMessage()], $e->getStatusCode());
+        }
+    }
+
+    /**
      * Send Lieferankündigung for one stop (manual, from driver app).
      */
     #[Route(
@@ -442,6 +506,87 @@ class DriverRouteController extends AbstractController
             $this->announcementMailer->sendForOrder($order, true);
 
             return $this->json($this->orderMutationResponse($order));
+        } catch (HttpExceptionInterface $e) {
+            return $this->json(['error' => $e->getMessage()], $e->getStatusCode());
+        }
+    }
+
+    /**
+     * Send Verspätung notices to clients who already received Lieferankündigung.
+     */
+    #[Route(
+        '/{id}/delay-notifications',
+        name: 'api_driver_routes_delay_notifications',
+        methods: ['POST'],
+        requirements: ['id' => '\d+'],
+    )]
+    public function sendDelayNotifications(int $id, Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        try {
+            $courier = $this->requireCourier($user);
+            if ($courier instanceof JsonResponse) {
+                return $courier;
+            }
+
+            $route = $this->routes->findOneAssignedToCourier($id, $courier);
+            if (!$route instanceof DeliveryRoute) {
+                return $this->json(['error' => 'Route not found'], Response::HTTP_NOT_FOUND);
+            }
+
+            $payload = $this->readJsonPayload($request);
+            $delayMinutes = $payload['delayMinutes'] ?? null;
+            if (!\is_int($delayMinutes) && !(\is_string($delayMinutes) && ctype_digit($delayMinutes))) {
+                return $this->json(['error' => 'delayMinutes is required'], Response::HTTP_BAD_REQUEST);
+            }
+            $delayMinutes = (int) $delayMinutes;
+            if ($delayMinutes < 1 || $delayMinutes > 180) {
+                return $this->json(
+                    ['error' => 'delayMinutes must be between 1 and 180'],
+                    Response::HTTP_BAD_REQUEST,
+                );
+            }
+
+            $orderIdsRaw = $payload['orderIds'] ?? null;
+            if (!\is_array($orderIdsRaw) || [] === $orderIdsRaw) {
+                return $this->json(['error' => 'orderIds must be a non-empty array'], Response::HTTP_BAD_REQUEST);
+            }
+
+            $ordersById = [];
+            foreach ($route->getOrders() as $order) {
+                if (null !== $order->getId()) {
+                    $ordersById[$order->getId()] = $order;
+                }
+            }
+
+            $results = [];
+            foreach ($orderIdsRaw as $index => $orderIdRaw) {
+                $orderId = filter_var($orderIdRaw, \FILTER_VALIDATE_INT);
+                if (false === $orderId) {
+                    return $this->json(
+                        ['error' => sprintf('orderIds[%s] must be an integer', $index)],
+                        Response::HTTP_BAD_REQUEST,
+                    );
+                }
+                $order = $ordersById[$orderId] ?? null;
+                if (!$order instanceof DeliveryOrder) {
+                    return $this->json(
+                        ['error' => sprintf('Order %d not found on this route', $orderId)],
+                        Response::HTTP_NOT_FOUND,
+                    );
+                }
+
+                $sendResult = $this->notificationMailer->sendDelayForOrder($order, $delayMinutes, true);
+                $results[] = [
+                    'orderId' => $orderId,
+                    'status' => $sendResult['status'],
+                    'to' => $sendResult['to'] ?? null,
+                ];
+            }
+
+            return $this->json([
+                'route' => $route->toArray(),
+                'results' => $results,
+            ]);
         } catch (HttpExceptionInterface $e) {
             return $this->json(['error' => $e->getMessage()], $e->getStatusCode());
         }
@@ -634,7 +779,7 @@ class DriverRouteController extends AbstractController
     private function assertRouteDueOrOverdue(DeliveryRoute $route): void
     {
         $scheduled = $route->getScheduledDate();
-        $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $today = BusinessTime::todayKey();
 
         if (null === $scheduled || $scheduled->format('Y-m-d') > $today) {
             throw new ConflictHttpException('Actions are only allowed on due or overdue routes');
@@ -644,7 +789,7 @@ class DriverRouteController extends AbstractController
     private function assertRouteScheduledForToday(DeliveryRoute $route): void
     {
         $scheduled = $route->getScheduledDate();
-        $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $today = BusinessTime::todayKey();
 
         if (null === $scheduled || $scheduled->format('Y-m-d') !== $today) {
             throw new ConflictHttpException('Actions are only allowed on today\'s route');
@@ -678,6 +823,77 @@ class DriverRouteController extends AbstractController
         return [
             'order' => $order->toArray($arrivalTime),
             'route' => $route instanceof DeliveryRoute ? $route->toArray() : [],
+        ];
+    }
+
+    /**
+     * Pending stops that already got Lieferankündigung and whose ETA moved later.
+     *
+     * @param array<int, string|null> $previousArrivals
+     *
+     * @return array{
+     *     delayMinutes: int,
+     *     orders: list<array{
+     *         id: int,
+     *         position: int,
+     *         clientName: string,
+     *         email: string,
+     *         address: string,
+     *         arrivalTime: string|null
+     *     }>
+     * }|null
+     */
+    private function buildDelayNotifyPayload(
+        DeliveryRoute $route,
+        array $previousArrivals,
+        int $delayMinutes,
+    ): ?array {
+        if ($delayMinutes < 1) {
+            return null;
+        }
+
+        $nextArrivals = $route->computeArrivalTimes();
+        $orders = [];
+        foreach ($route->getOrders() as $order) {
+            $orderId = $order->getId();
+            if (null === $orderId || $order->getStatus()->isFinal()) {
+                continue;
+            }
+            if (null === $order->getAnnouncementEmailSentAt()) {
+                continue;
+            }
+            $email = trim((string) $order->getEmail());
+            if ('' === $email || !filter_var($email, \FILTER_VALIDATE_EMAIL)) {
+                continue;
+            }
+
+            $before = $previousArrivals[$orderId] ?? null;
+            $after = $nextArrivals[$orderId] ?? null;
+            if (!\is_string($before) || !\is_string($after) || $before === $after) {
+                continue;
+            }
+
+            $address = AddressFormatter::withoutCountry(
+                $order->getFormattedAddress() ?? $order->getAddress(),
+            ) ?? $order->getAddress();
+
+            $orders[] = [
+                'id' => $orderId,
+                'position' => $order->getPosition(),
+                'clientName' => (string) $order->getClientName(),
+                'email' => $email,
+                'address' => $address,
+                'arrivalTime' => $after,
+            ];
+        }
+
+        if ([] === $orders) {
+            return null;
+        }
+
+        return [
+            'delayMinutes' => $delayMinutes,
+            'orders' => $orders,
         ];
     }
 

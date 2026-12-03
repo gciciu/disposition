@@ -21,6 +21,7 @@ use App\Service\RouteCompletionPdfService;
 use App\Service\RouteFinishService;
 use App\Service\RoutePdfImportService;
 use App\Service\RouteWeekListBuilder;
+use App\Util\BusinessTime;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -1269,7 +1270,7 @@ class DeliveryRouteController extends AbstractController
             return $this->json(['error' => 'scheduledDate must be a weekday (Mon–Fri)'], Response::HTTP_BAD_REQUEST);
         }
 
-        $today = new \DateTimeImmutable('today');
+        $today = BusinessTime::today();
         if ($date < $today) {
             return $this->json(['error' => 'scheduledDate cannot be in the past'], Response::HTTP_BAD_REQUEST);
         }

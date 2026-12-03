@@ -42,6 +42,10 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  courierComments: {
+    type: Array,
+    default: () => [],
+  },
   clientName: {
     type: String,
     default: '',
@@ -193,13 +197,28 @@ const swatchClass = (color) => COLOR_SWATCH[color] || COLOR_SWATCH.amber
   >
     <CardBoxModalBody>
       <div
-        v-if="props.courierComment"
+        v-if="props.courierComments?.length || props.courierComment"
         class="mb-4 rounded border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-600 dark:bg-slate-800/60"
       >
         <div class="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">
           {{ t('deliveryRoutes.courierComment') }}
         </div>
-        <div class="whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200">
+        <ul
+          v-if="props.courierComments?.length"
+          class="list-none space-y-2 pl-0"
+        >
+          <li
+            v-for="comment in props.courierComments"
+            :key="comment.id"
+            class="whitespace-pre-wrap break-words rounded border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-900/40 dark:text-slate-200"
+          >
+            {{ comment.text }}
+          </li>
+        </ul>
+        <div
+          v-else
+          class="whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200"
+        >
           {{ props.courierComment }}
         </div>
       </div>

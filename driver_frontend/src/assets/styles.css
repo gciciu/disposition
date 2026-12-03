@@ -609,6 +609,94 @@ body {
   line-height: 1.4;
 }
 
+.order-stop__comment-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.65rem;
+}
+
+.order-stop__comment-actions--row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.courier-comment-list {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.courier-comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-solid);
+}
+
+.courier-comment--editing {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.courier-comment__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.courier-comment__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.courier-comment__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.55rem;
+  background: transparent;
+  color: var(--muted, #64748b);
+  cursor: pointer;
+}
+
+.courier-comment__icon-btn svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.courier-comment__icon-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.courier-comment__icon-btn--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, #ef4444 12%, transparent);
+  color: #b91c1c;
+}
+
+.courier-comment__icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .order-stop__comment:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -885,15 +973,25 @@ body {
 
 .stop-card__footer {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   margin-top: auto;
   padding-top: 0.45rem;
+}
+
+.stop-card__footer-start {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  margin-right: auto;
 }
 
 .stop-card__arrival-line {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  margin-left: auto;
 }
 
 .stop-card__arrival {

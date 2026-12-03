@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { RouteOrder } from "../api";
+import type { CourierComment, RouteOrder } from "../api";
 import { dialPhone } from "../dialPhone";
 import { buildStopMapsUrl, openGoogleMapsUrl } from "../openExternalUrl";
 import { withoutCountry } from "../utils/address";
@@ -12,23 +12,52 @@ const props = defineProps<{
   actionsEnabled: boolean;
   readOnly?: boolean;
   sendingAnnouncement?: boolean;
+  savingComment?: boolean;
 }>();
 
 const emit = defineEmits<{
   back: [];
   confirm: [payload: { deliveredProductIndexes: number[]; courierComment: string }];
   refuse: [courierComment: string];
+  saveComment: [courierComments: CourierComment[]];
   sendAnnouncement: [];
 }>();
 
 const { t } = useI18n();
 
 const selected = ref<Set<number>>(new Set());
-const courierComment = ref("");
+const draftText = ref("");
+const editingId = ref<string | null>(null);
 
 const isDelivered = computed(() => props.order.status === "delivered");
 const isRefused = computed(() => props.order.status === "refused");
 const isClosed = computed(() => isDelivered.value || isRefused.value);
+const canManageComment = computed(() => !isClosed.value && !props.readOnly);
+
+const newCommentId = () => {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replaceAll("-", "");
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`;
+};
+
+const normalizeCourierComments = (order: RouteOrder): CourierComment[] => {
+  if (Array.isArray(order.courierComments)) {
+    return order.courierComments
+      .map((item) => ({
+        id: String(item.id ?? newCommentId()),
+        text: String(item.text ?? "").trim(),
+      }))
+      .filter((item) => item.text !== "");
+  }
+  const legacy = (order.courierComment ?? "").trim();
+  if (!legacy) {
+    return [];
+  }
+  return [{ id: newCommentId(), text: legacy }];
+};
+
+const savedCourierComments = computed(() => normalizeCourierComments(props.order));
 
 const statusLabel = computed(() => {
   switch (props.order.deliveryMethod) {
@@ -96,9 +125,10 @@ watch(
 );
 
 watch(
-  () => [props.order.id, props.order.courierComment] as const,
+  () => [props.order.id, props.order.courierComments, props.order.courierComment] as const,
   () => {
-    courierComment.value = props.order.courierComment ?? "";
+    draftText.value = "";
+    editingId.value = null;
   },
   { immediate: true },
 );
@@ -139,7 +169,18 @@ const productBackgroundStyle = (index: number) => {
 };
 
 const actionsLocked = computed(
-  () => isClosed.value || props.submitting || !props.actionsEnabled,
+  () =>
+    isClosed.value ||
+    props.submitting ||
+    props.savingComment ||
+    !props.actionsEnabled,
+);
+
+const canSubmitComment = computed(
+  () =>
+    !actionsLocked.value &&
+    canManageComment.value &&
+    Boolean(draftText.value.trim()),
 );
 
 const hasCustomerEmail = computed(() => Boolean(props.order.email?.trim()));
@@ -191,7 +232,7 @@ const onConfirm = () => {
   }
   emit("confirm", {
     deliveredProductIndexes: [...selected.value].sort((a, b) => a - b),
-    courierComment: courierComment.value.trim(),
+    courierComment: draftText.value.trim(),
   });
 };
 
@@ -199,7 +240,52 @@ const onRefuse = () => {
   if (actionsLocked.value) {
     return;
   }
-  emit("refuse", courierComment.value.trim());
+  emit("refuse", draftText.value.trim());
+};
+
+const resetCommentEditor = () => {
+  draftText.value = "";
+  editingId.value = null;
+};
+
+const startEditComment = (comment: CourierComment) => {
+  if (actionsLocked.value || !canManageComment.value) {
+    return;
+  }
+  editingId.value = comment.id;
+  draftText.value = comment.text;
+};
+
+const cancelEditComment = () => {
+  if (props.savingComment) {
+    return;
+  }
+  resetCommentEditor();
+};
+
+const onSaveComment = () => {
+  if (!canSubmitComment.value) {
+    return;
+  }
+  const text = draftText.value.trim();
+  const next = editingId.value
+    ? savedCourierComments.value.map((item) =>
+        item.id === editingId.value ? { ...item, text } : item,
+      )
+    : [...savedCourierComments.value, { id: newCommentId(), text }];
+  emit("saveComment", next);
+  resetCommentEditor();
+};
+
+const onDeleteComment = (id: string) => {
+  if (actionsLocked.value || !canManageComment.value) {
+    return;
+  }
+  const next = savedCourierComments.value.filter((item) => item.id !== id);
+  if (editingId.value === id) {
+    resetCommentEditor();
+  }
+  emit("saveComment", next);
 };
 
 const onCall = (event: Event) => {
@@ -340,13 +426,6 @@ const openStopMaps = async (event: Event) => {
               >
                 {{ statusLabel }}
               </span>
-              <span
-                v-if="returnDestinationLabel"
-                class="stop-card__badge stop-card__badge--return"
-                :title="t('delivery.returnDestination')"
-              >
-                {{ returnDestinationLabel }}
-              </span>
             </div>
           </div>
         </div>
@@ -360,6 +439,15 @@ const openStopMaps = async (event: Event) => {
         </a>
         <div class="stop-card__address">{{ displayAddress }}</div>
         <div class="stop-card__footer">
+          <div class="stop-card__footer-start">
+            <span
+              v-if="returnDestinationLabel"
+              class="stop-card__badge stop-card__badge--return"
+              :title="t('delivery.returnDestination')"
+            >
+              {{ returnDestinationLabel }}
+            </span>
+          </div>
           <div class="stop-card__arrival-line">
             <div
               class="stop-card__arrival"
@@ -411,19 +499,108 @@ const openStopMaps = async (event: Event) => {
       >
         {{ t("delivery.courierComment") }}
       </h2>
-      <textarea
-        v-if="!isClosed && !readOnly"
-        v-model="courierComment"
-        class="order-stop__comment"
-        rows="3"
-        maxlength="2000"
-        :disabled="actionsLocked"
-        :placeholder="t('delivery.courierCommentPlaceholder')"
-      />
-      <p v-else-if="courierComment" class="order-stop__comment-text">
-        {{ courierComment }}
+      <ul v-if="savedCourierComments.length" class="courier-comment-list">
+        <li
+          v-for="comment in savedCourierComments"
+          :key="comment.id"
+          class="courier-comment"
+          :class="{ 'courier-comment--editing': editingId === comment.id }"
+        >
+          <div class="courier-comment__text">{{ comment.text }}</div>
+          <div v-if="canManageComment" class="courier-comment__actions">
+            <button
+              class="courier-comment__icon-btn"
+              type="button"
+              :title="t('delivery.editComment')"
+              :aria-label="t('delivery.editComment')"
+              :disabled="actionsLocked"
+              @click="startEditComment(comment)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+                <path
+                  d="M4 20h4.5L18.8 9.7a1.5 1.5 0 0 0 0-2.1L16.4 5.2a1.5 1.5 0 0 0-2.1 0L4 15.5V20z"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M13.2 6.3l4.5 4.5"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+            <button
+              class="courier-comment__icon-btn courier-comment__icon-btn--danger"
+              type="button"
+              :title="t('delivery.deleteComment')"
+              :aria-label="t('delivery.deleteComment')"
+              :disabled="actionsLocked"
+              @click="onDeleteComment(comment.id)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+                <path
+                  d="M5 7h14"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M9 7V5.8A1.8 1.8 0 0 1 10.8 4h2.4A1.8 1.8 0 0 1 15 5.8V7"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M8 7l.7 11.2A1.5 1.5 0 0 0 10.2 19.5h3.6a1.5 1.5 0 0 0 1.5-1.3L16 7"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        </li>
+      </ul>
+      <p v-else-if="!canManageComment" class="product-panel__empty">
+        {{ t("delivery.courierCommentEmpty") }}
       </p>
-      <p v-else class="product-panel__empty">{{ t("delivery.courierCommentEmpty") }}</p>
+      <template v-if="canManageComment">
+        <textarea
+          v-model="draftText"
+          class="order-stop__comment"
+          rows="3"
+          maxlength="2000"
+          :disabled="actionsLocked"
+          :placeholder="t('delivery.courierCommentPlaceholder')"
+        />
+        <div class="order-stop__comment-actions order-stop__comment-actions--row">
+          <button
+            class="btn btn--secondary"
+            type="button"
+            :disabled="!canSubmitComment"
+            @click="onSaveComment"
+          >
+            {{
+              savingComment
+                ? t("delivery.savingComment")
+                : editingId
+                  ? t("delivery.updateComment")
+                  : t("delivery.addComment")
+            }}
+          </button>
+          <button
+            v-if="editingId"
+            class="btn btn--ghost"
+            type="button"
+            :disabled="Boolean(savingComment)"
+            @click="cancelEditComment"
+          >
+            {{ t("delivery.cancel") }}
+          </button>
+        </div>
+      </template>
     </section>
 
     <section class="product-panel">

@@ -162,9 +162,13 @@ class DeliveryOrder
     #[ORM\Column(length: 128, nullable: true)]
     private ?string $proofMime = null;
 
-    /** Free-text note entered by the courier at the stop. */
-    #[ORM\Column(type: 'text', nullable: true)]
-    private ?string $courierComment = null;
+    /**
+     * Free-text notes entered by the courier at the stop.
+     *
+     * @var list<array{id: string, text: string}>
+     */
+    #[ORM\Column(type: 'json')]
+    private array $courierComments = [];
 
     /** Warehouse disposition for returned / exchanged goods (Retourschein). */
     #[ORM\Column(length: 32, nullable: true, enumType: ReturnDestination::class)]
@@ -772,23 +776,82 @@ class DeliveryOrder
         return $this;
     }
 
-    public function getCourierComment(): ?string
+    /**
+     * @return list<array{id: string, text: string}>
+     */
+    public function getCourierComments(): array
     {
-        return $this->courierComment;
+        return $this->courierComments;
     }
 
+    /**
+     * Joined courier notes for PDF / email consumers.
+     */
+    public function getCourierComment(): ?string
+    {
+        $parts = [];
+        foreach ($this->courierComments as $comment) {
+            $text = trim((string) ($comment['text'] ?? ''));
+            if ('' !== $text) {
+                $parts[] = $text;
+            }
+        }
+
+        if ([] === $parts) {
+            return null;
+        }
+
+        return implode("\n", $parts);
+    }
+
+    /**
+     * @param list<array{id?: mixed, text?: mixed}> $comments
+     */
+    public function setCourierComments(array $comments): static
+    {
+        $normalized = [];
+        foreach ($comments as $comment) {
+            if (!\is_array($comment)) {
+                continue;
+            }
+            $text = isset($comment['text']) && \is_string($comment['text'])
+                ? trim($comment['text'])
+                : '';
+            if ('' === $text) {
+                continue;
+            }
+            if (mb_strlen($text) > 2000) {
+                $text = mb_substr($text, 0, 2000);
+            }
+
+            $id = isset($comment['id']) && \is_string($comment['id'])
+                ? trim($comment['id'])
+                : '';
+            if ('' === $id) {
+                $id = self::newCommentId();
+            }
+
+            $normalized[] = [
+                'id' => $id,
+                'text' => $text,
+            ];
+        }
+        $this->courierComments = $normalized;
+
+        return $this;
+    }
+
+    /**
+     * Append a single note when completing / refusing (keeps existing notes).
+     */
     public function setCourierComment(?string $courierComment): static
     {
         if (null === $courierComment) {
-            $this->courierComment = null;
-
             return $this;
         }
 
         $trimmed = trim($courierComment);
         if ('' === $trimmed) {
-            $this->courierComment = null;
-
             return $this;
         }
 
@@ -796,7 +859,10 @@ class DeliveryOrder
             $trimmed = mb_substr($trimmed, 0, 2000);
         }
 
-        $this->courierComment = $trimmed;
+        $this->courierComments[] = [
+            'id' => self::newCommentId(),
+            'text' => $trimmed,
+        ];
 
         return $this;
     }
@@ -954,6 +1020,7 @@ class DeliveryOrder
      *     confirmationEmailSentAt: string|null,
      *     announcementEmailSentAt: string|null,
      *     hasProof: bool,
+     *     courierComments: list<array{id: string, text: string}>,
      *     courierComment: string|null,
      *     returnDestination: string|null,
      *     createdAt: string
@@ -1000,7 +1067,8 @@ class DeliveryOrder
             'confirmationEmailSentAt' => $this->confirmationEmailSentAt?->format(\DateTimeInterface::ATOM),
             'announcementEmailSentAt' => $this->announcementEmailSentAt?->format(\DateTimeInterface::ATOM),
             'hasProof' => $this->hasProof(),
-            'courierComment' => $this->courierComment,
+            'courierComments' => $this->courierComments,
+            'courierComment' => $this->getCourierComment(),
             'returnDestination' => $this->returnDestination?->value,
             'createdAt' => $this->createdAt->format(\DateTimeInterface::ATOM),
         ];

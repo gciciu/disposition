@@ -284,6 +284,7 @@
     "returnDestinationOffice": "Office",
     "returnDestinationSaved": "Return destination saved",
     "returnDestinationSaveFailed": "Could not save return destination",
+    "filterReturnsOnly": "Returns only",
     "completedAt": "Completed",
     "proof": "Proof",
     "proofPhoto": "Photo",

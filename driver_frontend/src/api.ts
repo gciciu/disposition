@@ -388,6 +388,11 @@ export type OrderComment = {
   color: OrderCommentColor | string;
 };
 
+export type CourierComment = {
+  id: string;
+  text: string;
+};
+
 export type RouteOrder = {
   id: number;
   position: number;
@@ -425,6 +430,8 @@ export type RouteOrder = {
   confirmationEmailSentAt?: string | null;
   announcementEmailSentAt?: string | null;
   hasProof: boolean;
+  courierComments?: CourierComment[];
+  /** Joined courier notes (legacy / display). */
   courierComment?: string | null;
 };
 
@@ -544,8 +551,41 @@ export function refuseOrderRequest(
   );
 }
 
+export function saveCourierCommentRequest(
+  routeId: number,
+  orderId: number,
+  courierComments: CourierComment[],
+) {
+  return request<{ order: RouteOrder; route: RouteDetail }>(
+    `/api/driver/routes/${routeId}/orders/${orderId}/courier-comment`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        courierComments: courierComments.map((item) => ({
+          id: item.id,
+          text: item.text.trim(),
+        })),
+      }),
+    },
+  );
+}
+
+export type DelayNotifyOrder = {
+  id: number;
+  position: number;
+  clientName: string;
+  email: string;
+  address: string;
+  arrivalTime?: string | null;
+};
+
+export type DelayNotifyPayload = {
+  delayMinutes: number;
+  orders: DelayNotifyOrder[];
+};
+
 export function adjustArrivalRequest(routeId: number, orderId: number, arrivalTime: string) {
-  return request<{ route: RouteDetail }>(
+  return request<{ route: RouteDetail; delayNotify?: DelayNotifyPayload | null }>(
     `/api/driver/routes/${routeId}/orders/${orderId}/arrival`,
     {
       method: "POST",
@@ -562,4 +602,18 @@ export function sendAnnouncementRequest(routeId: number, orderId: number) {
       body: JSON.stringify({}),
     },
   );
+}
+
+export function sendDelayNotificationsRequest(
+  routeId: number,
+  orderIds: number[],
+  delayMinutes: number,
+) {
+  return request<{
+    route: RouteDetail;
+    results: Array<{ orderId: number; status: string; to?: string | null }>;
+  }>(`/api/driver/routes/${routeId}/delay-notifications`, {
+    method: "POST",
+    body: JSON.stringify({ orderIds, delayMinutes }),
+  });
 }

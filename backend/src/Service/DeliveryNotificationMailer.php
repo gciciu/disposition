@@ -5,12 +5,14 @@ namespace App\Service;
 use App\Entity\DeliveryOrder;
 use App\Entity\DeliveryRoute;
 use App\Enum\DeliveryMethod;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\Mime\Address;
 use Twig\Environment;
 
 /**
  * Customer emails after stop completion (neighbor / left-on-site)
- * and the delay template (send wiring comes later).
+ * and delay notices when a previously announced ETA changes.
  */
 class DeliveryNotificationMailer
 {
@@ -52,7 +54,7 @@ class DeliveryNotificationMailer
     }
 
     /**
-     * Builds delay email bodies for a future send path.
+     * Builds delay email bodies (also used by tests / previews).
      *
      * @return array{subject: string, text: string, html: string}
      */
@@ -68,6 +70,84 @@ class DeliveryNotificationMailer
             'text' => $this->buildDelayTextBody($hours),
             'html' => $html,
         ];
+    }
+
+    /**
+     * Delay notice for a client who already received Lieferankündigung.
+     *
+     * @return array{status: 'sent'|'skipped', reason?: string, to?: string, discarded?: bool}
+     */
+    public function sendDelayForOrder(DeliveryOrder $order, int $delayMinutes, bool $strict = true): array
+    {
+        if ($delayMinutes < 1) {
+            if ($strict) {
+                throw new BadRequestHttpException('delayMinutes must be at least 1');
+            }
+
+            return ['status' => 'skipped', 'reason' => 'delayMinutes must be at least 1'];
+        }
+
+        if (null === $order->getAnnouncementEmailSentAt()) {
+            return $this->skipOrThrow($strict, 'Announcement email was not sent for this order');
+        }
+
+        if ($order->getStatus()->isFinal()) {
+            return $this->skipOrThrow($strict, 'Order is already finished');
+        }
+
+        $recipient = $this->resolveRecipient($order);
+        if (null === $recipient) {
+            return $this->skipOrThrow($strict, 'No confirmation recipient configured');
+        }
+
+        $from = $this->resolveDriverFrom($order);
+        if (null === $from) {
+            return $this->skipOrThrow($strict, 'Courier has no valid corporate email');
+        }
+
+        $hours = max(0.25, round($delayMinutes / 60, 2));
+        $bodies = $this->buildDelayEmail($hours);
+        $subject = $this->emailService->withIntendedRecipientSuffix(
+            $bodies['subject'],
+            $recipient['client'],
+            $recipient['to'],
+        );
+
+        try {
+            $result = $this->emailService->send(
+                $recipient['to'],
+                $subject,
+                $bodies['text'],
+                $bodies['html'],
+                [],
+                $from,
+                $from,
+            );
+        } catch (BadRequestHttpException $e) {
+            if ($strict) {
+                throw $e;
+            }
+
+            return ['status' => 'skipped', 'reason' => $e->getMessage()];
+        }
+
+        return [
+            'status' => 'sent',
+            'to' => $result['to'],
+            'discarded' => $result['discarded'],
+        ];
+    }
+
+    /**
+     * @return array{status: 'skipped', reason: string}
+     */
+    private function skipOrThrow(bool $strict, string $reason): array
+    {
+        if ($strict) {
+            throw new ConflictHttpException($reason);
+        }
+
+        return ['status' => 'skipped', 'reason' => $reason];
     }
 
     /**

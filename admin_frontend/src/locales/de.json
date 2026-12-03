@@ -284,6 +284,7 @@
     "returnDestinationOffice": "Büro",
     "returnDestinationSaved": "Rückgabeort gespeichert",
     "returnDestinationSaveFailed": "Rückgabeort konnte nicht gespeichert werden",
+    "filterReturnsOnly": "Nur Rückläufer",
     "completedAt": "Erledigt",
     "proof": "Nachweis",
     "proofPhoto": "Foto",

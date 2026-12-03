@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\Courier;
 use App\Entity\DeliveryRoute;
+use App\Util\BusinessTime;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -46,16 +47,16 @@ class DeliveryRouteRepository extends ServiceEntityRepository
      */
     public function findAssignedToCourierForCurrentWeek(Courier $courier): array
     {
-        $today = new \DateTimeImmutable('today');
+        $today = BusinessTime::today();
         $dayOfWeek = (int) $today->format('N'); // 1=Mon … 7=Sun
 
         if ($dayOfWeek >= 6) {
             $daysUntilMonday = 8 - $dayOfWeek;
-            $weekStart = $today->modify(sprintf('+%d days', $daysUntilMonday))->setTime(0, 0);
+            $weekStart = $today->modify(sprintf('+%d days', $daysUntilMonday));
         } elseif (1 === $dayOfWeek) {
-            $weekStart = $today->setTime(0, 0);
+            $weekStart = $today;
         } else {
-            $weekStart = $today->modify(sprintf('-%d days', $dayOfWeek - 1))->setTime(0, 0);
+            $weekStart = $today->modify(sprintf('-%d days', $dayOfWeek - 1));
         }
 
         $weekEnd = $weekStart->modify('+4 days');

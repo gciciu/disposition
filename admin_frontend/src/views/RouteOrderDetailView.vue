@@ -277,20 +277,39 @@ const needsReturnDestination = computed(
 )
 
 const returnDestinationOptions = computed(() => [
-  { id: null, label: t('deliveryRoutes.returnDestinationUnset') },
+  { id: '', label: t('deliveryRoutes.returnDestinationUnset') },
   { id: 'warehouse_return', label: t('deliveryRoutes.returnDestinationWarehouseReturn') },
   { id: 'warehouse_shelf', label: t('deliveryRoutes.returnDestinationWarehouseShelf') },
   { id: 'container', label: t('deliveryRoutes.returnDestinationContainer') },
   { id: 'office', label: t('deliveryRoutes.returnDestinationOffice') },
 ])
 
+const returnDestinationSelectValue = computed(() => order.value?.returnDestination ?? '')
+
 const returnDestinationOption = computed(() => {
-  const value = order.value?.returnDestination ?? null
+  const value = returnDestinationSelectValue.value
   return (
     returnDestinationOptions.value.find((option) => option.id === value) ??
     returnDestinationOptions.value[0]
   )
 })
+
+const patchOrderReturnDestination = (returnDestination) => {
+  if (!routeDetail.value?.orders || !order.value?.id) {
+    return
+  }
+  const orderId = order.value.id
+  const orderIndex = routeDetail.value.orders.findIndex((item) => item.id === orderId)
+  if (orderIndex === -1) {
+    return
+  }
+  const nextOrders = [...routeDetail.value.orders]
+  nextOrders[orderIndex] = {
+    ...nextOrders[orderIndex],
+    returnDestination,
+  }
+  routeDetail.value = { ...routeDetail.value, orders: nextOrders }
+}
 
 const startEditReturnDestination = () => {
   if (savingReturnDestination.value) {
@@ -299,17 +318,20 @@ const startEditReturnDestination = () => {
   editingReturnDestination.value = true
 }
 
-const saveReturnDestination = async (option) => {
+const saveReturnDestination = async (selectedId) => {
   if (!routeDetail.value?.id || !order.value?.id || savingReturnDestination.value) {
     return
   }
 
-  const nextValue = option?.id ?? null
-  if (nextValue === (order.value.returnDestination ?? null)) {
+  const nextValue = selectedId === '' || selectedId == null ? null : selectedId
+  const previousValue = order.value.returnDestination ?? null
+  if (nextValue === previousValue) {
     editingReturnDestination.value = false
     return
   }
 
+  patchOrderReturnDestination(nextValue)
+  editingReturnDestination.value = false
   savingReturnDestination.value = true
   try {
     const { data } = await api.put(`/api/admin/routes/${routeDetail.value.id}`, {
@@ -318,9 +340,9 @@ const saveReturnDestination = async (option) => {
     routeDetail.value = data.route
     syncUnloadDraft({ preserveDirty: true })
     syncAddressDraft()
-    editingReturnDestination.value = false
     toast.success(t('deliveryRoutes.returnDestinationSaved'))
   } catch (e) {
+    patchOrderReturnDestination(previousValue)
     showApiError(toast, e, t('deliveryRoutes.returnDestinationSaveFailed'))
   } finally {
     savingReturnDestination.value = false
@@ -547,11 +569,11 @@ watch(
             <span
               class="inline-flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold"
               :class="{
-                'bg-yellow-500 text-white': isPartialDelivery(order),
-                'bg-emerald-600 text-white':
+                'border border-yellow-700 bg-yellow-500 text-white': isPartialDelivery(order),
+                'border border-emerald-800 bg-emerald-600 text-white':
                   order.status === 'delivered' && !isPartialDelivery(order),
-                'bg-red-600 text-white': order.status === 'refused',
-                'bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-slate-200':
+                'border border-red-800 bg-red-600 text-white': order.status === 'refused',
+                'border border-gray-400 bg-gray-100 text-gray-700 dark:border-slate-500 dark:bg-slate-700 dark:text-slate-200':
                   order.status !== 'delivered' && order.status !== 'refused',
               }"
             >
@@ -655,13 +677,14 @@ watch(
               <div>{{ order.travelDistanceText || '—' }}</div>
             </div>
             <div v-if="needsReturnDestination" class="sm:col-span-2 lg:col-span-1">
-              <div class="mb-1 text-xs text-gray-500 uppercase">
+              <div class="mb-1 text-sm font-semibold text-gray-500 uppercase">
                 {{ t('deliveryRoutes.returnDestination') }}
               </div>
               <FormControl
                 v-if="editingReturnDestination"
-                :model-value="returnDestinationOption"
+                :model-value="returnDestinationSelectValue"
                 :options="returnDestinationOptions"
+                value-key="id"
                 :disabled="savingReturnDestination"
                 @update:model-value="saveReturnDestination"
               />
@@ -670,7 +693,7 @@ watch(
                 class="flex items-center gap-1.5"
               >
                 <span
-                  class="inline-flex max-w-full rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                  class="inline-flex max-w-full rounded-full px-3 py-1 text-sm font-semibold"
                   :class="
                     order.returnDestination
                       ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200'
@@ -764,7 +787,22 @@ watch(
                 {{ t('deliveryRoutes.courierComment') }}
               </div>
               <div class="mt-1 rounded border border-gray-200 px-3 py-2 text-sm dark:border-slate-600">
-                <span v-if="order.courierComment" class="whitespace-pre-wrap">
+                <div
+                  v-if="order.courierComments?.length"
+                  class="space-y-2"
+                >
+                  <div
+                    v-for="comment in order.courierComments"
+                    :key="comment.id"
+                    class="whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-600 dark:bg-slate-800/60"
+                  >
+                    {{ comment.text }}
+                  </div>
+                </div>
+                <span
+                  v-else-if="order.courierComment"
+                  class="whitespace-pre-wrap"
+                >
                   {{ order.courierComment }}
                 </span>
                 <span v-else class="text-gray-400">
@@ -799,6 +837,7 @@ watch(
           :order-id="order?.id"
           :comments="order?.comments ?? []"
           :courier-comment="order?.courierComment ?? ''"
+          :courier-comments="order?.courierComments ?? []"
           :client-name="order?.clientName ?? ''"
           @saved="onCommentsSaved"
         />

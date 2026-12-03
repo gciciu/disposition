@@ -9,8 +9,12 @@ import {
   fetchMyRoutesRequest,
   finishRouteRequest,
   refuseOrderRequest,
+  saveCourierCommentRequest,
+  type CourierComment,
   sendAnnouncementRequest,
+  sendDelayNotificationsRequest,
   startRouteRequest,
+  type DelayNotifyPayload,
   type DeliveryMethod,
   type ProofType,
   type RouteDetail,
@@ -23,6 +27,7 @@ import ConfirmActionSheet from "../components/ConfirmActionSheet.vue";
 import ConfirmDeliverySheet, {
   type DeliveryMethodChoice,
 } from "../components/ConfirmDeliverySheet.vue";
+import DelayNotifySheet from "../components/DelayNotifySheet.vue";
 import OrderStopView from "../components/OrderStopView.vue";
 import RefuseDeliverySheet from "../components/RefuseDeliverySheet.vue";
 import SignaturePadModal from "../components/SignaturePadModal.vue";
@@ -39,6 +44,7 @@ const { state } = useAuth();
 const loading = ref(true);
 const loadingDetail = ref(false);
 const submitting = ref(false);
+const savingComment = ref(false);
 const starting = ref(false);
 const finishing = ref(false);
 const continuing = ref(false);
@@ -65,6 +71,10 @@ const arrivalEditOrder = ref<RouteOrder | null>(null);
 const continueRouteTarget = ref<RouteListItem | null>(null);
 const photoInput = ref<HTMLInputElement | null>(null);
 const sendingAnnouncementId = ref<number | null>(null);
+const delayNotify = ref<DelayNotifyPayload | null>(null);
+const sendingDelayNotify = ref(false);
+/** Ignore realtime echo after a local arrival adjust (prompt comes from API). */
+let skipRealtimeDelayPromptUntil = 0;
 
 const canPartialDelivery = computed(() => {
   const order = confirmOrder.value;
@@ -95,13 +105,14 @@ const selectedOrder = computed(() => {
   return detail.value.orders.find((item) => item.id === selectedOrderId.value) ?? null;
 });
 
-const localTodayKey = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
+/** Calendar day in Europe/Berlin — must match backend BusinessTime. */
+const localTodayKey = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
 const isTodayScheduled = (scheduledDate: string | null | undefined) =>
   Boolean(scheduledDate) && scheduledDate === localTodayKey();
@@ -306,6 +317,109 @@ const reloadOpenRoute = async ({ silent = false } = {}) => {
   }
 };
 
+const clockToMinutes = (value: string) => {
+  const [hours, minutes] = value.split(":").map(Number);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) {
+    return null;
+  }
+  return hours * 60 + minutes;
+};
+
+const arrivalDeltaMinutes = (before: string, after: string) => {
+  const start = clockToMinutes(before);
+  const end = clockToMinutes(after);
+  if (start == null || end == null) {
+    return 0;
+  }
+  let delta = end - start;
+  if (delta < 0) {
+    delta += 24 * 60;
+  }
+  return delta;
+};
+
+const collectDelayNotifyPayload = (
+  previous: RouteDetail | null | undefined,
+  next: RouteDetail,
+): DelayNotifyPayload | null => {
+  if (!previous?.orders?.length || !next.orders?.length) {
+    return null;
+  }
+  const previousById = new Map(previous.orders.map((order) => [order.id, order]));
+  const orders: DelayNotifyPayload["orders"] = [];
+  let maxDelay = 0;
+
+  for (const order of next.orders) {
+    if (order.status !== "pending") {
+      continue;
+    }
+    if (!order.announcementEmailSentAt) {
+      continue;
+    }
+    const email = order.email?.trim();
+    if (!email) {
+      continue;
+    }
+    const before = previousById.get(order.id);
+    if (!before?.arrivalTime || !order.arrivalTime) {
+      continue;
+    }
+    if (before.arrivalTime === order.arrivalTime) {
+      continue;
+    }
+    const delta = arrivalDeltaMinutes(before.arrivalTime, order.arrivalTime);
+    if (delta < 1) {
+      continue;
+    }
+    maxDelay = Math.max(maxDelay, delta);
+    orders.push({
+      id: order.id,
+      position: order.position,
+      clientName: order.clientName,
+      email,
+      address: displayAddress(order),
+      arrivalTime: order.arrivalTime,
+    });
+  }
+
+  if (orders.length === 0) {
+    return null;
+  }
+
+  return {
+    delayMinutes: Math.min(maxDelay, 180),
+    orders,
+  };
+};
+
+const openDelayNotify = (payload: DelayNotifyPayload | null | undefined) => {
+  if (!payload?.orders?.length || payload.delayMinutes < 1) {
+    return;
+  }
+  if (delayNotify.value || arrivalEditOrder.value) {
+    return;
+  }
+  delayNotify.value = payload;
+};
+
+const closeDelayNotify = () => {
+  if (sendingDelayNotify.value) {
+    return;
+  }
+  delayNotify.value = null;
+};
+
+const applyRouteDetailUpdate = (next: RouteDetail, { fromLocalAdjust = false } = {}) => {
+  const previous = detail.value;
+  detail.value = next;
+  syncRouteListItem(next);
+
+  if (fromLocalAdjust || Date.now() < skipRealtimeDelayPromptUntil) {
+    return;
+  }
+  openDelayNotify(collectDelayNotifyPayload(previous, next));
+};
+
 const applyRealtimePayload = (event: string, raw: unknown) => {
   if (!detail.value || !raw || typeof raw !== "object") {
     return;
@@ -324,8 +438,7 @@ const applyRealtimePayload = (event: string, raw: unknown) => {
     event === "route.continued" ||
     event === "route.delayed"
   ) {
-    detail.value = data.route;
-    syncRouteListItem(data.route);
+    applyRouteDetailUpdate(data.route);
     return;
   }
 
@@ -345,8 +458,7 @@ const applyRealtimePayload = (event: string, raw: unknown) => {
         };
       }
     }
-    detail.value = next;
-    syncRouteListItem(next);
+    applyRouteDetailUpdate(next);
   }
 };
 
@@ -616,6 +728,33 @@ const openRefuse = (courierComment: string) => {
   refuseOrder.value = order;
 };
 
+const saveCourierComment = async (courierComments: CourierComment[]) => {
+  const order = selectedOrder.value;
+  const routeId = selectedId.value;
+  if (
+    !order ||
+    routeId === null ||
+    isClosed(order) ||
+    submitting.value ||
+    savingComment.value ||
+    !deliveryActionsEnabled.value
+  ) {
+    return;
+  }
+
+  savingComment.value = true;
+  error.value = "";
+
+  try {
+    const data = await saveCourierCommentRequest(routeId, order.id, courierComments);
+    applyRouteMutation(data.order, data.route);
+  } catch (e) {
+    error.value = displayApiError(e, t, "delivery.saveCommentFailed");
+  } finally {
+    savingComment.value = false;
+  }
+};
+
 const resetPendingDelivery = () => {
   confirmOrder.value = null;
   showSignature.value = false;
@@ -683,17 +822,47 @@ const submitArrivalEdit = async (arrivalTime: string) => {
 
   submitting.value = true;
   error.value = "";
+  skipRealtimeDelayPromptUntil = Date.now() + 2500;
 
   try {
     const data = await adjustArrivalRequest(routeId, order.id, arrivalTime);
-    detail.value = data.route;
-    syncRouteListItem(data.route);
+    applyRouteDetailUpdate(data.route, { fromLocalAdjust: true });
     arrivalEditOrder.value = null;
+    openDelayNotify(data.delayNotify);
   } catch (e) {
     error.value = displayApiError(e, t, "delivery.adjustArrivalFailed");
     arrivalEditOrder.value = null;
   } finally {
     submitting.value = false;
+  }
+};
+
+const confirmDelayNotify = async (orderIds: number[]) => {
+  const routeId = selectedId.value;
+  const payload = delayNotify.value;
+  if (
+    routeId === null ||
+    !payload ||
+    sendingDelayNotify.value ||
+    orderIds.length === 0
+  ) {
+    return;
+  }
+
+  sendingDelayNotify.value = true;
+  error.value = "";
+  try {
+    const data = await sendDelayNotificationsRequest(
+      routeId,
+      orderIds,
+      payload.delayMinutes,
+    );
+    applyRouteDetailUpdate(data.route, { fromLocalAdjust: true });
+    delayNotify.value = null;
+  } catch (e) {
+    error.value = displayApiError(e, t, "delivery.delayNotifyFailed");
+  } finally {
+    sendingDelayNotify.value = false;
   }
 };
 
@@ -795,8 +964,7 @@ const onMethodChoice = (choice: DeliveryMethodChoice) => {
 };
 
 const applyRouteMutation = (_order: RouteOrder, route: RouteDetail) => {
-  detail.value = route;
-  syncRouteListItem(route);
+  applyRouteDetailUpdate(route);
   if (route.completedAt) {
     selectedOrderId.value = null;
     showClosed.value = true;
@@ -831,9 +999,9 @@ const submitProof = async (
       pendingNeighborName.value || null,
       pendingNeighborHouseNumber.value || null,
     );
-    applyRouteMutation(data.order, data.route);
     resetPendingDelivery();
     selectedOrderId.value = null;
+    applyRouteMutation(data.order, data.route);
   } catch (e) {
     error.value = displayApiError(e, t, "delivery.submitFailed");
   } finally {
@@ -877,10 +1045,10 @@ const submitRefuse = async () => {
       order.id,
       pendingCourierComment.value,
     );
-    applyRouteMutation(data.order, data.route);
     refuseOrder.value = null;
     pendingCourierComment.value = "";
     selectedOrderId.value = null;
+    applyRouteMutation(data.order, data.route);
   } catch (e) {
     error.value = displayApiError(e, t, "delivery.refuseFailed");
   } finally {
@@ -1018,12 +1186,14 @@ watch(
         v-else-if="selectedOrder"
         :order="selectedOrder"
         :submitting="submitting"
+        :saving-comment="savingComment"
         :actions-enabled="deliveryActionsEnabled"
         :read-only="isRouteCompleted"
         :sending-announcement="sendingAnnouncementId === selectedOrder.id"
         @back="backToStops"
         @confirm="onOrderConfirm"
         @refuse="openRefuse"
+        @save-comment="saveCourierComment"
         @send-announcement="sendAnnouncementEmail(selectedOrder)"
       />
 
@@ -1206,13 +1376,6 @@ watch(
                       >
                         {{ closedStatusLabel(order) }}
                       </span>
-                      <span
-                        v-if="returnDestinationLabel(order)"
-                        class="stop-card__badge stop-card__badge--return"
-                        :title="t('delivery.returnDestination')"
-                      >
-                        {{ returnDestinationLabel(order) }}
-                      </span>
                     </div>
                   </div>
                 </div>
@@ -1238,6 +1401,15 @@ watch(
                   <span v-if="order.travelDistanceText">{{ order.travelDistanceText }}</span>
                 </div>
                 <div class="stop-card__footer">
+                  <div class="stop-card__footer-start">
+                    <span
+                      v-if="returnDestinationLabel(order)"
+                      class="stop-card__badge stop-card__badge--return"
+                      :title="t('delivery.returnDestination')"
+                    >
+                      {{ returnDestinationLabel(order) }}
+                    </span>
+                  </div>
                   <div class="stop-card__arrival-line">
                     <div
                       class="stop-card__arrival"
@@ -1377,13 +1549,6 @@ watch(
                   >
                     {{ t("delivery.exchange") }}
                   </span>
-                  <span
-                    v-if="returnDestinationLabel(order)"
-                    class="stop-card__badge stop-card__badge--return"
-                    :title="t('delivery.returnDestination')"
-                  >
-                    {{ returnDestinationLabel(order) }}
-                  </span>
                 </div>
               </div>
               <div v-if="order.phone" class="stop-card__phone stop-card__phone--plain">
@@ -1408,6 +1573,15 @@ watch(
                 <span v-if="order.travelDistanceText">{{ order.travelDistanceText }}</span>
               </div>
               <div class="stop-card__footer">
+                <div class="stop-card__footer-start">
+                  <span
+                    v-if="returnDestinationLabel(order)"
+                    class="stop-card__badge stop-card__badge--return"
+                    :title="t('delivery.returnDestination')"
+                  >
+                    {{ returnDestinationLabel(order) }}
+                  </span>
+                </div>
                 <div class="stop-card__arrival-line">
                   <button
                     v-if="canEditArrival(order)"
@@ -1483,6 +1657,15 @@ watch(
       :submitting="submitting"
       @confirm="submitArrivalEdit"
       @cancel="closeArrivalEdit"
+    />
+
+    <DelayNotifySheet
+      v-if="delayNotify"
+      :delay-minutes="delayNotify.delayMinutes"
+      :orders="delayNotify.orders"
+      :submitting="sendingDelayNotify"
+      @confirm="confirmDelayNotify"
+      @cancel="closeDelayNotify"
     />
 
     <ConfirmActionSheet
