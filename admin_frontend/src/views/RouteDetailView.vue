@@ -124,16 +124,38 @@ const actualStartLabel = computed(() =>
 const isRouteCompleted = computed(() => Boolean(detail.value?.completedAt))
 const canEditAssignment = computed(() => !isRouteStarted.value)
 const routeDelayMinutes = computed(() => Number(detail.value?.delayMinutes) || 0)
-const nextPendingOrderId = computed(() => {
+const nextPendingOrder = computed(() => {
   const orders = detail.value?.orders
   if (!Array.isArray(orders)) {
     return null
   }
-  const next = orders.find((item) => item.status === 'pending')
-  return next?.id ?? null
+  return orders.find((item) => item.status === 'pending') ?? null
 })
+const nextPendingOrderId = computed(() => nextPendingOrder.value?.id ?? null)
 const isNextPendingOrder = (order) =>
   routeDelayMinutes.value > 0 && order?.id != null && order.id === nextPendingOrderId.value
+/** For started routes: insert only after the next undelivered stop. */
+const minAddOrderPosition = computed(() => {
+  if (!isRouteStarted.value) {
+    return 1
+  }
+  const next = nextPendingOrder.value
+  const nextPos = Number(next?.position)
+  if (!Number.isFinite(nextPos) || nextPos < 1) {
+    return null
+  }
+  return nextPos + 1
+})
+const canAddOrder = computed(
+  () => !isRouteCompleted.value && minAddOrderPosition.value != null,
+)
+const addOrderPositionHelp = computed(() => {
+  const min = minAddOrderPosition.value
+  if (isRouteStarted.value && min != null) {
+    return t('deliveryRoutes.addOrderPositionHelpStarted', { min })
+  }
+  return t('deliveryRoutes.addOrderPositionHelp')
+})
 const canDownloadCompletionPdf = computed(
   () => Boolean(detail.value?.hasCompletionPdf) || isRouteCompleted.value,
 )
@@ -582,21 +604,25 @@ const askDelete = () => {
 
 const defaultAddOrderPosition = () => {
   const orders = detail.value?.orders
-  if (!Array.isArray(orders) || orders.length === 0) {
-    return 2
-  }
   let max = 0
-  for (const order of orders) {
-    const pos = Number(order?.position) || 0
-    if (pos > max) {
-      max = pos
+  if (Array.isArray(orders)) {
+    for (const order of orders) {
+      const pos = Number(order?.position) || 0
+      if (pos > max) {
+        max = pos
+      }
     }
   }
-  return max + 1
+  const preferred = max > 0 ? max + 1 : 2
+  const min = minAddOrderPosition.value
+  if (min != null && preferred < min) {
+    return min
+  }
+  return preferred
 }
 
 const openAddOrderModal = () => {
-  if (!detail.value?.id || isRouteStarted.value) {
+  if (!detail.value?.id || !canAddOrder.value) {
     return
   }
   addOrderForm.value = {
@@ -623,13 +649,18 @@ const removeOrderProductRow = (index) => {
 }
 
 const submitAddOrder = async () => {
-  if (!detail.value?.id || addingOrder.value || isRouteStarted.value) {
+  if (!detail.value?.id || addingOrder.value || !canAddOrder.value) {
     return
   }
 
   const position = Number.parseInt(String(addOrderForm.value.position), 10)
-  if (!Number.isFinite(position) || position < 1) {
-    toast.error(t('deliveryRoutes.addOrderPositionInvalid'))
+  const minPosition = minAddOrderPosition.value ?? 1
+  if (!Number.isFinite(position) || position < minPosition) {
+    toast.error(
+      isRouteStarted.value
+        ? t('deliveryRoutes.addOrderPositionInvalidStarted', { min: minPosition })
+        : t('deliveryRoutes.addOrderPositionInvalid'),
+    )
     return
   }
 
@@ -1168,7 +1199,7 @@ watch(
         </CardBox>
 
         <div
-          v-if="detail.orders?.length || canEditAssignment"
+          v-if="detail.orders?.length || canAddOrder"
           class="mb-4 flex flex-wrap items-center justify-between gap-3"
         >
           <FormCheckRadio
@@ -1180,7 +1211,7 @@ watch(
             :label="t('deliveryRoutes.filterReturnsOnly')"
           />
           <BaseButton
-            v-if="canEditAssignment"
+            v-if="canAddOrder"
             class="ml-auto"
             color="info"
             :icon="mdiPlus"
@@ -1576,13 +1607,13 @@ watch(
           <div class="grid gap-4">
             <FormField
               :label="t('deliveryRoutes.addOrderPosition')"
-              :help="t('deliveryRoutes.addOrderPositionHelp')"
+              :help="addOrderPositionHelp"
             >
               <FormControl
                 v-model="addOrderForm.position"
                 type="number"
                 :disabled="addingOrder"
-                min="1"
+                :min="minAddOrderPosition ?? 1"
                 step="1"
                 required
               />

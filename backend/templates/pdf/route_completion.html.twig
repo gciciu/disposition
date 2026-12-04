@@ -161,14 +161,72 @@
         .accessory-table .col-acc-desc { width: 75%; }
         .accessory-table .col-acc-delivered { width: 15%; }
 
-        .return-block {
-            border: 1px solid #333;
-            padding: 8px 10px;
-            margin: 0 0 12px;
+        /* Retourschein cards — match route_full_484 sample (2-col, colored status). */
+        .returns-grid {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 8px 10px;
+            margin: 0 -8px;
         }
 
-        .return-block .label {
+        .returns-grid td {
+            width: 50%;
+            vertical-align: top;
+            padding: 0;
+        }
+
+        .return-card {
+            border: 1px solid #bbb;
+            border-radius: 8px;
+            padding: 10px 12px;
+            min-height: 110px;
+        }
+
+        .return-card-head {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 0 0 4px;
+        }
+
+        .return-card-head td {
+            width: auto;
+            padding: 0;
             font-weight: bold;
+            font-size: 9.5pt;
+            vertical-align: top;
+        }
+
+        .return-card-head .return-type {
+            text-align: right;
+        }
+
+        .return-card .client-name {
+            font-weight: normal;
+        }
+
+        .return-card .address {
+            margin-bottom: 2px;
+        }
+
+        .return-card hr {
+            border: 0;
+            border-top: 1px solid #ccc;
+            margin: 6px 0;
+        }
+
+        .return-card .delivered-ok {
+            color: #1a7f37;
+            font-weight: bold;
+        }
+
+        .return-card .delivered-no {
+            color: #c62828;
+            font-weight: bold;
+        }
+
+        .return-card .remark {
+            color: #c62828;
+            white-space: pre-wrap;
         }
 
         .footer-note {
@@ -313,24 +371,41 @@
 <section class="page-break">
     <h2 class="section-title">Retourschein für: {{ header.title }}</h2>
     {% if header.driverName %}
-        <div style="margin-bottom: 12px;">Fahrer: {{ header.driverName }}</div>
+        <div style="margin-bottom: 4px;">Fahrer: {{ header.driverName }}</div>
     {% endif %}
 
-    {% for ret in returns %}
-        <div class="return-block">
-            <div><span class="label">Pos. {{ ret.position }}</span> {{ ret.returnType }}</div>
-            <div>{{ ret.clientName }}</div>
-            <div>{{ ret.address }}</div>
-            <div>
-                <span class="label">Artikel:</span>
-                {{ ret.products|join(', ') }}
-            </div>
-            <div><span class="label">Geliefert:</span> {{ ret.deliveredLabel }}</div>
-            {% if ret.remark %}
-                <div><span class="label">Bemerkung:</span> {{ ret.remark }}</div>
+    <table class="returns-grid">
+        {% for ret in returns %}
+            {% if loop.index is odd %}<tr>{% endif %}
+            <td>
+                <div class="return-card">
+                    <table class="return-card-head">
+                        <tr>
+                            <td>Pos. {{ ret.position }}</td>
+                            <td class="return-type">{{ ret.returnType }}</td>
+                        </tr>
+                    </table>
+                    <div class="client-name">{{ ret.clientName }}</div>
+                    <div class="address">{{ ret.address }}</div>
+                    <hr>
+                    <div>Artikel: {{ ret.products|join(', ') }}</div>
+                    <hr>
+                    {% set deliveredOk = ret.deliveredLabel starts with 'Ja' %}
+                    <div class="{{ deliveredOk ? 'delivered-ok' : 'delivered-no' }}">
+                        Geliefert: {{ ret.deliveredLabel }}
+                    </div>
+                    {% if ret.remark %}
+                        <div class="remark">Bemerkung: {{ ret.remark }}</div>
+                    {% endif %}
+                </div>
+            </td>
+            {% if loop.index is even %}
+                </tr>
+            {% elseif loop.last %}
+                <td></td></tr>
             {% endif %}
-        </div>
-    {% endfor %}
+        {% endfor %}
+    </table>
 </section>
 {% endif %}
 

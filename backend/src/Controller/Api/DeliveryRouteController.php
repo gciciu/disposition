@@ -270,9 +270,9 @@ class DeliveryRouteController extends AbstractController
             return $this->json(['error' => 'Route not found'], Response::HTTP_NOT_FOUND);
         }
 
-        if ($route->isStarted()) {
+        if ($route->isCompleted()) {
             return $this->json([
-                'error' => 'Orders cannot be added after the route has started',
+                'error' => 'Orders cannot be added after the route has completed',
             ], Response::HTTP_CONFLICT);
         }
 
@@ -291,6 +291,31 @@ class DeliveryRouteController extends AbstractController
         $position = (int) $positionRaw;
         if ($position < 1) {
             return $this->json(['error' => 'position must be an integer >= 1'], Response::HTTP_BAD_REQUEST);
+        }
+
+        // Started routes: insert only after the driver's next undelivered stop.
+        if ($route->isStarted()) {
+            $nextPending = null;
+            foreach ($route->getOrders() as $existing) {
+                if (!$existing->getStatus()->isFinal()) {
+                    $nextPending = $existing;
+                    break;
+                }
+            }
+            if (!$nextPending instanceof DeliveryOrder) {
+                return $this->json([
+                    'error' => 'Orders cannot be added: no undelivered stops remain on this route',
+                ], Response::HTTP_CONFLICT);
+            }
+            $minPosition = $nextPending->getPosition() + 1;
+            if ($position < $minPosition) {
+                return $this->json([
+                    'error' => sprintf(
+                        'For a started route, position must be after the next undelivered stop (minimum %d)',
+                        $minPosition,
+                    ),
+                ], Response::HTTP_BAD_REQUEST);
+            }
         }
 
         $clientNameRaw = $payload['clientName'] ?? null;
