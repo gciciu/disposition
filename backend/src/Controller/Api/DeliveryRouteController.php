@@ -251,6 +251,10 @@ class DeliveryRouteController extends AbstractController
         }
 
         // Read-only: metrics are rebuilt on import / origin update / driver start, not on every GET.
+        if ($route->captureMissingAnnouncementContexts()) {
+            $this->em->flush();
+        }
+
         return $this->json(['route' => $route->toArray()]);
     }
 
@@ -629,6 +633,8 @@ class DeliveryRouteController extends AbstractController
         if (!$route instanceof DeliveryRoute) {
             return $this->json(['error' => 'Route not found'], Response::HTTP_NOT_FOUND);
         }
+
+        $route->captureMissingAnnouncementContexts();
 
         $payload = $request->toArray();
         $previousOriginType = $route->getOriginType();

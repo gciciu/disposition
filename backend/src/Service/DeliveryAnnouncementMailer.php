@@ -4,6 +4,7 @@ namespace App\Service;
 
 use App\Entity\DeliveryOrder;
 use App\Entity\DeliveryRoute;
+use App\Util\AnnouncementTimeWindow;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -40,13 +41,14 @@ class DeliveryAnnouncementMailer
      */
     public function sendForOrder(DeliveryOrder $order, bool $strict = true): array
     {
-        if (null !== $order->getAnnouncementEmailSentAt()) {
-            return $this->skipOrThrow($strict, 'Announcement email already sent');
-        }
-
         $route = $order->getRoute();
         if (!$route instanceof DeliveryRoute) {
             return $this->skipOrThrow($strict, 'Order has no route');
+        }
+
+        $arrivalTime = $route->computeArrivalTimes()[$order->getId()] ?? null;
+        if ($order->isAnnouncementEmailCurrent($arrivalTime)) {
+            return $this->skipOrThrow($strict, 'Announcement email already sent');
         }
 
         $courier = $route->getCourier();
@@ -77,8 +79,6 @@ class DeliveryAnnouncementMailer
             );
         }
 
-        $arrivalTimes = $route->computeArrivalTimes();
-        $arrivalTime = $arrivalTimes[$order->getId()] ?? null;
         $timeWindow = $this->resolveTimeWindow($arrivalTime);
         $driverName = $this->formatDriverName($driverDisplayName);
         $pickupOnly = $order->isPickupOnly();
@@ -129,6 +129,7 @@ class DeliveryAnnouncementMailer
         }
 
         $order->setAnnouncementEmailSentAt(new \DateTimeImmutable());
+        $order->setAnnouncementEmailContext($order->buildAnnouncementEmailContext($arrivalTime));
         $this->em->flush();
         $this->realtime->publishOrderUpdated($order);
 
@@ -145,15 +146,7 @@ class DeliveryAnnouncementMailer
      */
     public function resolveTimeWindow(?string $arrivalTime): string
     {
-        $minutes = $this->arrivalMinutesFromMidnight($arrivalTime);
-        if (null === $minutes || $minutes < 12 * 60) {
-            return '7 und 12';
-        }
-        if ($minutes < 16 * 60) {
-            return '11 und 16';
-        }
-
-        return '17 und 20';
+        return AnnouncementTimeWindow::fromArrivalTime($arrivalTime);
     }
 
     public function formatDriverName(string $name): string
@@ -195,25 +188,6 @@ class DeliveryAnnouncementMailer
             .' zwischenlagern oder an einem sicheren Ort bei sich zu Hause deponieren.'
             ." In diesem Fall bitte ich um eine kurze Rückinfo Ihrerseits als Antwort auf diese Mail.\n\n"
             ."Vielen Dank für Ihr Verständnis.\n";
-    }
-
-    private function arrivalMinutesFromMidnight(?string $arrivalTime): ?int
-    {
-        if (null === $arrivalTime || '' === trim($arrivalTime)) {
-            return null;
-        }
-
-        if (1 !== preg_match('/^(\d{1,2}):(\d{2})$/', trim($arrivalTime), $matches)) {
-            return null;
-        }
-
-        $hours = (int) $matches[1];
-        $minutes = (int) $matches[2];
-        if ($hours > 23 || $minutes > 59) {
-            return null;
-        }
-
-        return ($hours * 60) + $minutes;
     }
 
     /**

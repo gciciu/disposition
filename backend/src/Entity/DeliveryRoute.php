@@ -491,6 +491,25 @@ class DeliveryRoute
     }
 
     /**
+     * Fills announcement snapshots for emails sent before the window was stored,
+     * using the arrivals as they are right now.
+     */
+    public function captureMissingAnnouncementContexts(): bool
+    {
+        $changed = false;
+        $arrivalTimes = $this->computeArrivalTimes();
+        foreach ($this->orders as $order) {
+            $orderId = $order->getId();
+            $arrivalTime = null !== $orderId ? ($arrivalTimes[$orderId] ?? null) : null;
+            if ($order->captureMissingAnnouncementContext($arrivalTime)) {
+                $changed = true;
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
      * @return array{
      *     id: int|null,
      *     name: string,

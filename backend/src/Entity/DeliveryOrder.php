@@ -8,6 +8,7 @@ use App\Enum\DeliveryProofType;
 use App\Enum\ReturnDestination;
 use App\Repository\DeliveryOrderRepository;
 use App\Util\AddressFormatter;
+use App\Util\AnnouncementTimeWindow;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: DeliveryOrderRepository::class)]
@@ -155,6 +156,15 @@ class DeliveryOrder
     /** Set when Lieferankündigung (day-before delivery announcement) email was sent. */
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $announcementEmailSentAt = null;
+
+    /**
+     * What the last announcement told the customer: time window, pickup vs delivery,
+     * and the route date. A later shift makes the mail icon unsent again.
+     *
+     * @var array{window: string, pickupOnly: bool, scheduledDate: string|null}|null
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $announcementEmailContext = null;
 
     #[ORM\Column(length: 512, nullable: true)]
     private ?string $proofPath = null;
@@ -752,6 +762,77 @@ class DeliveryOrder
         return $this;
     }
 
+    /**
+     * @return array{window: string, pickupOnly: bool, scheduledDate: string|null}|null
+     */
+    public function getAnnouncementEmailContext(): ?array
+    {
+        return $this->announcementEmailContext;
+    }
+
+    /**
+     * @param array{window: string, pickupOnly: bool, scheduledDate: string|null}|null $announcementEmailContext
+     */
+    public function setAnnouncementEmailContext(?array $announcementEmailContext): static
+    {
+        $this->announcementEmailContext = $announcementEmailContext;
+
+        return $this;
+    }
+
+    /**
+     * @return array{window: string, pickupOnly: bool, scheduledDate: string|null}
+     */
+    public function buildAnnouncementEmailContext(?string $arrivalTime): array
+    {
+        return [
+            'window' => AnnouncementTimeWindow::fromArrivalTime($arrivalTime),
+            'pickupOnly' => $this->isPickupOnly(),
+            'scheduledDate' => $this->route?->getScheduledDate()?->format('Y-m-d'),
+        ];
+    }
+
+    /**
+     * Records the current window for an announcement that was sent before
+     * a snapshot existed. Does not overwrite a snapshot from a real send.
+     */
+    public function captureMissingAnnouncementContext(?string $arrivalTime): bool
+    {
+        if (null === $this->announcementEmailSentAt) {
+            return false;
+        }
+        if (\is_array($this->announcementEmailContext) && isset($this->announcementEmailContext['window'])) {
+            return false;
+        }
+
+        $this->announcementEmailContext = $this->buildAnnouncementEmailContext($arrivalTime);
+
+        return true;
+    }
+
+    /**
+     * True while the last announcement still matches the current delivery or
+     * pickup/return window. Emails sent before a window was stored stay current
+     * until a snapshot is captured.
+     */
+    public function isAnnouncementEmailCurrent(?string $arrivalTime): bool
+    {
+        if (null === $this->announcementEmailSentAt) {
+            return false;
+        }
+
+        $context = $this->announcementEmailContext;
+        if (!\is_array($context) || !isset($context['window']) || !\is_string($context['window'])) {
+            return true;
+        }
+
+        $current = $this->buildAnnouncementEmailContext($arrivalTime);
+
+        return $context['window'] === $current['window']
+            && (bool) ($context['pickupOnly'] ?? false) === $current['pickupOnly']
+            && ($context['scheduledDate'] ?? null) === $current['scheduledDate'];
+    }
+
     public function getProofPath(): ?string
     {
         return $this->proofPath;
@@ -1065,7 +1146,9 @@ class DeliveryOrder
             'neighborName' => $this->neighborName,
             'neighborHouseNumber' => $this->neighborHouseNumber,
             'confirmationEmailSentAt' => $this->confirmationEmailSentAt?->format(\DateTimeInterface::ATOM),
-            'announcementEmailSentAt' => $this->announcementEmailSentAt?->format(\DateTimeInterface::ATOM),
+            'announcementEmailSentAt' => $this->isAnnouncementEmailCurrent($arrivalTime)
+                ? $this->announcementEmailSentAt?->format(\DateTimeInterface::ATOM)
+                : null,
             'hasProof' => $this->hasProof(),
             'courierComments' => $this->courierComments,
             'courierComment' => $this->getCourierComment(),

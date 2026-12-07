@@ -79,6 +79,10 @@ class DriverRouteController extends AbstractController
             return $this->json(['error' => 'Route not found'], Response::HTTP_NOT_FOUND);
         }
 
+        if ($route->captureMissingAnnouncementContexts()) {
+            $this->em->flush();
+        }
+
         return $this->json(['route' => $route->toArray()]);
     }
 
@@ -105,6 +109,7 @@ class DriverRouteController extends AbstractController
             }
 
             $this->assertRouteDueOrOverdue($route);
+            $route->captureMissingAnnouncementContexts();
 
             $payload = $this->readJsonPayload($request);
 
@@ -277,6 +282,7 @@ class DriverRouteController extends AbstractController
             }
 
             $previousArrivals = $route->computeArrivalTimes();
+            $route->captureMissingAnnouncementContexts();
             $order->addArrivalDelayMinutes($deltaMinutes);
             $route->addDelayMinutes($deltaMinutes);
             $this->em->flush();

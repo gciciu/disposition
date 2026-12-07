@@ -160,12 +160,8 @@ const weekFilterOptions = computed(() => {
     })
   }
 
-  // All weeks first, then current → previous → older (and any future weeks after current by date desc).
-  const options = [...byStart.values()].sort((a, b) => {
-    if (a.id === currentStart) return -1
-    if (b.id === currentStart) return 1
-    return b.id.localeCompare(a.id)
-  })
+  // All weeks first, then newest → oldest. Current week stays the default selection.
+  const options = [...byStart.values()].sort((a, b) => b.id.localeCompare(a.id))
   const yearShort = String(new Date().getFullYear()).slice(-2)
   return [
     { id: WEEK_FILTER_ALL, label: t('deliveryRoutes.weekFilterAll', { year: yearShort }) },
