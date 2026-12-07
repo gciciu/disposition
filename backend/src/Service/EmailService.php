@@ -49,17 +49,32 @@ class EmailService
             throw new BadRequestHttpException('Message body is required');
         }
 
-        $fromAddress = $from;
-        if (null === $fromAddress) {
-            $configuredFrom = trim($this->mailFrom);
-            if ($configuredFrom === '' || !filter_var($configuredFrom, FILTER_VALIDATE_EMAIL)) {
-                throw new BadRequestHttpException('MAIL_FROM is not configured with a valid email address');
-            }
+        $configuredFrom = trim($this->mailFrom);
+        if ($configuredFrom === '' || !filter_var($configuredFrom, FILTER_VALIDATE_EMAIL)) {
+            throw new BadRequestHttpException('MAIL_FROM is not configured with a valid email address');
+        }
+
+        // Providers such as STRATO reject Envelope-From outside the authenticated
+        // mailbox. Always send as MAIL_FROM; keep a custom display name and put
+        // the requested address in Reply-To so customer replies reach the driver.
+        if (null === $from) {
             $fromAddress = new Address($configuredFrom, 'Delivery');
+        } elseif (strcasecmp($from->getAddress(), $configuredFrom) === 0) {
+            $fromAddress = $from;
+        } else {
+            $displayName = trim($from->getName());
+            $fromAddress = new Address(
+                $configuredFrom,
+                '' !== $displayName ? $displayName : 'Delivery',
+            );
+            if (null === $replyTo) {
+                $replyTo = $from;
+            }
         }
 
         $email = (new Email())
             ->from($fromAddress)
+            ->sender($configuredFrom)
             ->to($to)
             ->subject($subject)
             ->text($textBody);

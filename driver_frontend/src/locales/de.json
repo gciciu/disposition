@@ -54,6 +54,7 @@
     "mapsCurrentPosition": "Aktuelle Position",
     "sendAnnouncement": "Lieferankündigung senden",
     "announcementSent": "Lieferankündigung gesendet",
+    "announcementFailed": "Lieferankündigung fehlgeschlagen — erneut senden",
     "announcementSending": "E-Mail wird gesendet…",
     "announcementMissingEmail": "Keine E-Mail-Adresse",
     "announcementSendFailed": "Lieferankündigung konnte nicht gesendet werden",

@@ -509,7 +509,14 @@ class DriverRouteController extends AbstractController
                 return $order;
             }
 
-            $this->announcementMailer->sendForOrder($order, true);
+            try {
+                $this->announcementMailer->sendForOrder($order, true);
+            } catch (HttpExceptionInterface $e) {
+                return $this->json(
+                    ['error' => $e->getMessage()] + $this->orderMutationResponse($order),
+                    $e->getStatusCode(),
+                );
+            }
 
             return $this->json($this->orderMutationResponse($order));
         } catch (HttpExceptionInterface $e) {

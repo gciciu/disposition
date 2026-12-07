@@ -185,6 +185,9 @@ const canSubmitComment = computed(
 
 const hasCustomerEmail = computed(() => Boolean(props.order.email?.trim()));
 const announcementSent = computed(() => Boolean(props.order.announcementEmailSentAt));
+const announcementFailed = computed(
+  () => !announcementSent.value && Boolean(props.order.announcementEmailFailedAt),
+);
 const mailButtonTitle = computed(() => {
   if (!hasCustomerEmail.value) {
     return t("routes.announcementMissingEmail");
@@ -194,6 +197,9 @@ const mailButtonTitle = computed(() => {
   }
   if (announcementSent.value) {
     return t("routes.announcementSent");
+  }
+  if (announcementFailed.value) {
+    return t("routes.announcementFailed");
   }
   return t("routes.sendAnnouncement");
 });
@@ -361,6 +367,7 @@ const openStopMaps = async (event: Event) => {
               type="button"
               :class="{
                 'stop-card__mail-btn--sent': announcementSent,
+                'stop-card__mail-btn--failed': announcementFailed,
                 'stop-card__mail-btn--missing': !hasCustomerEmail,
                 'stop-card__mail-btn--sending': sendingAnnouncement,
               }"
@@ -387,7 +394,7 @@ const openStopMaps = async (event: Event) => {
                 />
               </svg>
               <svg
-                v-else-if="announcementSent"
+                v-else-if="announcementSent || announcementFailed"
                 viewBox="0 0 24 24"
                 aria-hidden="true"
               >

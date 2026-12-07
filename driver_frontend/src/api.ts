@@ -429,6 +429,7 @@ export type RouteOrder = {
   neighborHouseNumber?: string | null;
   confirmationEmailSentAt?: string | null;
   announcementEmailSentAt?: string | null;
+  announcementEmailFailedAt?: string | null;
   hasProof: boolean;
   courierComments?: CourierComment[];
   /** Joined courier notes (legacy / display). */

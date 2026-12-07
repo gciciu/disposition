@@ -610,13 +610,17 @@ class DeliveryRouteController extends AbstractController
             return $this->json(['error' => 'Order not found'], Response::HTTP_NOT_FOUND);
         }
 
+        $arrivalTime = $route->computeArrivalTimes()[$order->getId()] ?? null;
+
         try {
             $result = $this->announcementMailer->sendForOrder($order, true);
         } catch (HttpExceptionInterface $e) {
-            return $this->json(['error' => $e->getMessage()], $e->getStatusCode());
+            return $this->json([
+                'error' => $e->getMessage(),
+                'order' => $order->toArray($arrivalTime),
+                'route' => $route->toListArray(),
+            ], $e->getStatusCode());
         }
-
-        $arrivalTime = $route->computeArrivalTimes()[$order->getId()] ?? null;
 
         return $this->json([
             'order' => $order->toArray($arrivalTime),

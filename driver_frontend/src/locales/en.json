@@ -54,6 +54,7 @@
     "mapsCurrentPosition": "Current position",
     "sendAnnouncement": "Send delivery announcement",
     "announcementSent": "Delivery announcement sent",
+    "announcementFailed": "Delivery announcement failed — tap to retry",
     "announcementSending": "Sending email…",
     "announcementMissingEmail": "No email address",
     "announcementSendFailed": "Could not send delivery announcement",

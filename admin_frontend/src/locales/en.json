@@ -237,6 +237,7 @@
     "emailNotifyTitle": "Send delivery announcement to {email}",
     "emailNotifyMissing": "No email address",
     "emailNotifySent": "Delivery announcement sent",
+    "emailNotifyFailed": "Delivery announcement failed — click to retry",
     "emailNotifySending": "Sending email…",
     "emailNotifySentSuccess": "Delivery announcement sent",
     "emailNotifySendFailed": "Could not send delivery announcement",

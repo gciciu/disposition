@@ -1026,6 +1026,10 @@ body {
   cursor: default;
 }
 
+.stop-card__mail-btn--failed {
+  color: #dc2626;
+}
+
 .stop-card__mail-btn--missing {
   color: #94a3b8;
   cursor: default;

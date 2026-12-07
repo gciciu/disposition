@@ -908,6 +908,8 @@ const openStopMaps = async (order: RouteOrder, event?: Event) => {
 
 const hasCustomerEmail = (order: RouteOrder) => Boolean(order.email?.trim());
 const announcementSent = (order: RouteOrder) => Boolean(order.announcementEmailSentAt);
+const announcementFailed = (order: RouteOrder) =>
+  !announcementSent(order) && Boolean(order.announcementEmailFailedAt);
 const mailButtonTitle = (order: RouteOrder) => {
   if (!hasCustomerEmail(order)) {
     return t("routes.announcementMissingEmail");
@@ -918,6 +920,9 @@ const mailButtonTitle = (order: RouteOrder) => {
   if (announcementSent(order)) {
     return t("routes.announcementSent");
   }
+  if (announcementFailed(order)) {
+    return t("routes.announcementFailed");
+  }
   return t("routes.sendAnnouncement");
 };
 const canSendAnnouncement = (order: RouteOrder) =>
@@ -925,6 +930,19 @@ const canSendAnnouncement = (order: RouteOrder) =>
   !announcementSent(order) &&
   sendingAnnouncementId.value !== order.id &&
   !submitting.value;
+
+const markAnnouncementFailedLocally = (order: RouteOrder) => {
+  if (!detail.value) {
+    return;
+  }
+  const failedAt = new Date().toISOString();
+  const nextOrders = detail.value.orders.map((item) =>
+    sameId(item.id, order.id)
+      ? { ...item, announcementEmailFailedAt: failedAt }
+      : item,
+  );
+  applyRouteDetailUpdate({ ...detail.value, orders: nextOrders });
+};
 
 const sendAnnouncementEmail = async (order: RouteOrder, event?: Event) => {
   event?.stopPropagation();
@@ -939,6 +957,7 @@ const sendAnnouncementEmail = async (order: RouteOrder, event?: Event) => {
     const data = await sendAnnouncementRequest(detail.value.id, order.id);
     applyRouteMutation(data.order, data.route);
   } catch (e) {
+    markAnnouncementFailedLocally(order);
     error.value = displayApiError(e, t, "routes.announcementSendFailed");
   } finally {
     sendingAnnouncementId.value = null;
@@ -1320,6 +1339,7 @@ watch(
                       type="button"
                       :class="{
                         'stop-card__mail-btn--sent': announcementSent(order),
+                        'stop-card__mail-btn--failed': announcementFailed(order),
                         'stop-card__mail-btn--missing': !hasCustomerEmail(order),
                         'stop-card__mail-btn--sending':
                           sendingAnnouncementId === order.id,
@@ -1347,7 +1367,7 @@ watch(
                         />
                       </svg>
                       <svg
-                        v-else-if="announcementSent(order)"
+                        v-else-if="announcementSent(order) || announcementFailed(order)"
                         viewBox="0 0 24 24"
                         aria-hidden="true"
                       >
@@ -1500,6 +1520,7 @@ watch(
                     type="button"
                     :class="{
                       'stop-card__mail-btn--sent': announcementSent(order),
+                      'stop-card__mail-btn--failed': announcementFailed(order),
                       'stop-card__mail-btn--missing': !hasCustomerEmail(order),
                       'stop-card__mail-btn--sending':
                         sendingAnnouncementId === order.id,
@@ -1527,7 +1548,7 @@ watch(
                       />
                     </svg>
                     <svg
-                      v-else-if="announcementSent(order)"
+                      v-else-if="announcementSent(order) || announcementFailed(order)"
                       viewBox="0 0 24 24"
                       aria-hidden="true"
                     >

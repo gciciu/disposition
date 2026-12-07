@@ -237,6 +237,7 @@
     "emailNotifyTitle": "Lieferankündigung an {email} senden",
     "emailNotifyMissing": "Keine E-Mail-Adresse",
     "emailNotifySent": "Lieferankündigung gesendet",
+    "emailNotifyFailed": "Lieferankündigung fehlgeschlagen — erneut senden",
     "emailNotifySending": "E-Mail wird gesendet…",
     "emailNotifySentSuccess": "Lieferankündigung gesendet",
     "emailNotifySendFailed": "Lieferankündigung konnte nicht gesendet werden",

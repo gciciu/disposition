@@ -899,6 +899,11 @@ const openOrderDetail = (order) => {
   })
 }
 
+const announcementEmailFailed = (order) =>
+  Boolean(order?.email) &&
+  !order?.announcementEmailSentAt &&
+  Boolean(order?.announcementEmailFailedAt)
+
 const announcementEmailTitle = (order) => {
   if (!order?.email) {
     return t('deliveryRoutes.emailNotifyMissing')
@@ -909,7 +914,23 @@ const announcementEmailTitle = (order) => {
   if (order.announcementEmailSentAt) {
     return t('deliveryRoutes.emailNotifySent')
   }
+  if (announcementEmailFailed(order)) {
+    return t('deliveryRoutes.emailNotifyFailed')
+  }
   return t('deliveryRoutes.emailNotifyTitle', { email: order.email })
+}
+
+const patchAnnouncementOrder = (nextOrder) => {
+  if (!nextOrder?.id || !detail.value?.orders) {
+    return
+  }
+  const orderIndex = detail.value.orders.findIndex((item) => sameId(item.id, nextOrder.id))
+  if (orderIndex === -1) {
+    return
+  }
+  const nextOrders = [...detail.value.orders]
+  nextOrders[orderIndex] = { ...nextOrders[orderIndex], ...nextOrder }
+  detail.value = { ...detail.value, orders: nextOrders }
 }
 
 const sendAnnouncementEmail = async (order) => {
@@ -925,18 +946,22 @@ const sendAnnouncementEmail = async (order) => {
     const { data } = await api.post(
       `/api/admin/routes/${detail.value.id}/orders/${order.id}/send-announcement`,
     )
-    if (data?.route) {
+    if (data?.route?.orders) {
       applyRouteData(data.route, { preserveDirty: true })
-    } else if (data?.order && detail.value?.orders) {
-      const orderIndex = detail.value.orders.findIndex((item) => sameId(item.id, data.order.id))
-      if (orderIndex !== -1) {
-        const nextOrders = [...detail.value.orders]
-        nextOrders[orderIndex] = { ...nextOrders[orderIndex], ...data.order }
-        detail.value = { ...detail.value, orders: nextOrders }
-      }
+    } else if (data?.order) {
+      patchAnnouncementOrder(data.order)
     }
     toast.success(t('deliveryRoutes.emailNotifySentSuccess'))
   } catch (e) {
+    const payload = e?.response?.data
+    if (payload?.order) {
+      patchAnnouncementOrder(payload.order)
+    } else {
+      patchAnnouncementOrder({
+        ...order,
+        announcementEmailFailedAt: new Date().toISOString(),
+      })
+    }
     showApiError(toast, e, t('deliveryRoutes.emailNotifySendFailed'))
   } finally {
     sendingAnnouncementId.value = null
@@ -1551,6 +1576,9 @@ watch(
                       'cursor-default text-gray-300 dark:text-slate-600': !order.email,
                       'cursor-default text-green-600 dark:text-green-400':
                         order.email && order.announcementEmailSentAt,
+                      'cursor-pointer text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-slate-700':
+                        announcementEmailFailed(order) &&
+                        sendingAnnouncementId !== order.id,
                       'cursor-wait text-blue-600 dark:text-blue-400':
                         order.email &&
                         !order.announcementEmailSentAt &&
@@ -1558,6 +1586,7 @@ watch(
                       'cursor-pointer text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-slate-700':
                         order.email &&
                         !order.announcementEmailSentAt &&
+                        !announcementEmailFailed(order) &&
                         sendingAnnouncementId !== order.id,
                     }"
                     :disabled="
@@ -1573,7 +1602,7 @@ watch(
                       :path="
                         sendingAnnouncementId === order.id
                           ? mdiLoading
-                          : order.announcementEmailSentAt
+                          : order.announcementEmailSentAt || announcementEmailFailed(order)
                             ? mdiEmail
                             : mdiEmailOutline
                       "

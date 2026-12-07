@@ -118,6 +118,8 @@ class DeliveryAnnouncementMailer
                 $from,
             );
         } catch (BadRequestHttpException $e) {
+            $this->markAnnouncementFailed($order);
+
             if ($strict) {
                 throw $e;
             }
@@ -130,6 +132,7 @@ class DeliveryAnnouncementMailer
 
         $order->setAnnouncementEmailSentAt(new \DateTimeImmutable());
         $order->setAnnouncementEmailContext($order->buildAnnouncementEmailContext($arrivalTime));
+        $order->setAnnouncementEmailFailedAt(null);
         $this->em->flush();
         $this->realtime->publishOrderUpdated($order);
 
@@ -207,5 +210,12 @@ class DeliveryAnnouncementMailer
             'status' => 'skipped',
             'reason' => $reason,
         ];
+    }
+
+    private function markAnnouncementFailed(DeliveryOrder $order): void
+    {
+        $order->setAnnouncementEmailFailedAt(new \DateTimeImmutable());
+        $this->em->flush();
+        $this->realtime->publishOrderUpdated($order);
     }
 }

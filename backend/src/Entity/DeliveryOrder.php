@@ -157,6 +157,10 @@ class DeliveryOrder
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $announcementEmailSentAt = null;
 
+    /** Set when the last Lieferankündigung send attempt failed (SMTP / provider). */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $announcementEmailFailedAt = null;
+
     /**
      * What the last announcement told the customer: time window, pickup vs delivery,
      * and the route date. A later shift makes the mail icon unsent again.
@@ -762,6 +766,18 @@ class DeliveryOrder
         return $this;
     }
 
+    public function getAnnouncementEmailFailedAt(): ?\DateTimeImmutable
+    {
+        return $this->announcementEmailFailedAt;
+    }
+
+    public function setAnnouncementEmailFailedAt(?\DateTimeImmutable $announcementEmailFailedAt): static
+    {
+        $this->announcementEmailFailedAt = $announcementEmailFailedAt;
+
+        return $this;
+    }
+
     /**
      * @return array{window: string, pickupOnly: bool, scheduledDate: string|null}|null
      */
@@ -1148,6 +1164,9 @@ class DeliveryOrder
             'confirmationEmailSentAt' => $this->confirmationEmailSentAt?->format(\DateTimeInterface::ATOM),
             'announcementEmailSentAt' => $this->isAnnouncementEmailCurrent($arrivalTime)
                 ? $this->announcementEmailSentAt?->format(\DateTimeInterface::ATOM)
+                : null,
+            'announcementEmailFailedAt' => !$this->isAnnouncementEmailCurrent($arrivalTime)
+                ? $this->announcementEmailFailedAt?->format(\DateTimeInterface::ATOM)
                 : null,
             'hasProof' => $this->hasProof(),
             'courierComments' => $this->courierComments,

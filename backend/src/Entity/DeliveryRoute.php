@@ -83,7 +83,7 @@ class DeliveryRoute
 
     /** @var Collection<int, DeliveryOrder> */
     #[ORM\OneToMany(targetEntity: DeliveryOrder::class, mappedBy: 'route', cascade: ['persist', 'remove'], orphanRemoval: true)]
-    #[ORM\OrderBy(['position' => 'ASC'])]
+    #[ORM\OrderBy(['position' => \SortDirection::Ascending])]
     private Collection $orders;
 
     public function __construct()
