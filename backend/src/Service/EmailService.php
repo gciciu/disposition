@@ -54,12 +54,14 @@ class EmailService
             throw new BadRequestHttpException('MAIL_FROM is not configured with a valid email address');
         }
 
-        // Providers such as STRATO reject Envelope-From outside the authenticated
-        // mailbox. Always send as MAIL_FROM; keep a custom display name and put
-        // the requested address in Reply-To so customer replies reach the driver.
+        // Drivers may send as their own mailbox in the same domain as MAIL_FROM
+        // (e.g. driver1@dmg-software.de). Foreign domains (yahoo, gmail, …) are
+        // rewritten to MAIL_FROM so providers like STRATO accept Envelope-From;
+        // the requested address stays in Reply-To.
+        $allowedDomain = $this->emailDomain($configuredFrom);
         if (null === $from) {
             $fromAddress = new Address($configuredFrom, 'Delivery');
-        } elseif (strcasecmp($from->getAddress(), $configuredFrom) === 0) {
+        } elseif ($this->sameEmailDomain($from->getAddress(), $allowedDomain)) {
             $fromAddress = $from;
         } else {
             $displayName = trim($from->getName());
@@ -74,7 +76,6 @@ class EmailService
 
         $email = (new Email())
             ->from($fromAddress)
-            ->sender($configuredFrom)
             ->to($to)
             ->subject($subject)
             ->text($textBody);
@@ -223,6 +224,27 @@ class EmailService
         }
 
         return $email;
+    }
+
+    private function emailDomain(string $email): ?string
+    {
+        $at = strrpos($email, '@');
+        if (false === $at) {
+            return null;
+        }
+
+        $domain = strtolower(substr($email, $at + 1));
+
+        return '' !== $domain ? $domain : null;
+    }
+
+    private function sameEmailDomain(string $email, ?string $allowedDomain): bool
+    {
+        if (null === $allowedDomain) {
+            return false;
+        }
+
+        return $this->emailDomain($email) === $allowedDomain;
     }
 
     /**

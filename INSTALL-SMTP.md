@@ -6,7 +6,7 @@ Used for:
 
 - Admin → **Email** → test messages
 - Customer delivery confirmation (**Lieferbestätigung**) with PDF attachment
-- Day-before delivery announcement (**Lieferankündigung**): `From` = `MAIL_FROM` (SMTP mailbox), `Reply-To` = courier login email so replies go to the driver
+- Day-before delivery announcement (**Lieferankündigung**): `From` / `Reply-To` = courier login email when it shares the `MAIL_FROM` domain (e.g. `driver1@dmg-software.de`); otherwise `From` = `MAIL_FROM` and `Reply-To` = courier email
 
 Replace:
 
@@ -53,8 +53,8 @@ MAIL_FROM=noreply@your-domain.com
 
 Rules:
 
-- `MAIL_FROM` must be a **valid email**; it becomes the From address (display name: `Delivery`).
-- Prefer that `MAIL_FROM` matches a mailbox/domain the SMTP provider is allowed to send for.
+- `MAIL_FROM` must be a **valid email** on the company mail domain (fallback From / SMTP package).
+- Courier logins should be mailboxes on that **same domain** so Lieferankündigung can send as `driverN@…`.
 - If the password (or user) contains `@`, `:`, `/`, `#`, `%`, etc., **URL-encode** it in the DSN  
   (`@` → `%40`, `#` → `%23`, `/` → `%2F`).
 - `null://null` accepts messages but **does not deliver** — never use in production.
@@ -158,7 +158,7 @@ Notes:
 - Recipient follows **Confirmation email** settings (test vs client) in Admin → Settings — same as Lieferbestätigung.
 - Already-sent stops are skipped (`announcement_email_sent_at`).
 - Manual send is also available from the admin route table and the driver app (mail icon).
-- Customer-facing driver mails use `MAIL_FROM` as Envelope-From/`From` and the courier address only as `Reply-To` (required for hosts like STRATO that reject foreign Envelope-From).
+- Courier corporate mailboxes must use the **same domain** as `MAIL_FROM` (e.g. `driver1@…`, `driver2@…`). Foreign domains are rewritten to `MAIL_FROM` + `Reply-To` so SMTP hosts like STRATO accept Envelope-From.
 
 ---
 
@@ -171,6 +171,6 @@ Notes:
 | Password with special chars fails | URL-encode in the DSN |
 | Mail goes to spam | SPF + DKIM (+ DMARC) for the `MAIL_FROM` domain |
 | Invalid From | Set a valid `MAIL_FROM` email |
-| Lieferankündigung From rejected (550 / foreign Envelope-From) | Ensure `MAIL_FROM` matches the authenticated SMTP mailbox; driver email is Reply-To only |
+| Lieferankündigung From rejected (550 / foreign Envelope-From) | Driver login must be `@` the same domain as `MAIL_FROM` / the STRATO package; otherwise From falls back to `MAIL_FROM` |
 
 `COMPANY_*` in `.env.local` only affect the **PDF letterhead**, not SMTP.
