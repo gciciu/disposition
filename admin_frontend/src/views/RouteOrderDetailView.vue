@@ -498,18 +498,29 @@ const applyRealtimePayload = (event, data) => {
     event === 'order.refused' ||
     event === 'order.updated'
   ) {
-    const next = { ...data.route }
-    if (data.order?.id != null && Array.isArray(next.orders)) {
-      const orderIndex = next.orders.findIndex((item) => sameId(item.id, data.order.id))
+    const currentOrders = Array.isArray(routeDetail.value.orders)
+      ? routeDetail.value.orders
+      : []
+    const nextOrders = Array.isArray(data.route.orders)
+      ? [...data.route.orders]
+      : [...currentOrders]
+    if (data.order?.id != null) {
+      const orderIndex = nextOrders.findIndex((item) => sameId(item.id, data.order.id))
       if (orderIndex !== -1) {
-        next.orders = [...next.orders]
-        next.orders[orderIndex] = {
-          ...next.orders[orderIndex],
+        nextOrders[orderIndex] = {
+          ...nextOrders[orderIndex],
           ...data.order,
         }
       }
     }
-    applyRouteData(next, { preserveDirty: true })
+    applyRouteData(
+      {
+        ...routeDetail.value,
+        ...data.route,
+        orders: nextOrders,
+      },
+      { preserveDirty: true },
+    )
   }
 }
 

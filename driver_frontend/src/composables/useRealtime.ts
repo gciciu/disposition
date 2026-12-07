@@ -77,18 +77,78 @@ export function useRealtime(options: UseRealtimeOptions) {
     }
   };
 
-  const resolveHubBase = (ticketPayload: RealtimeTicket): string => {
-    if (import.meta.env.VITE_MERCURE_URL) {
-      return import.meta.env.VITE_MERCURE_URL;
-    }
-    // Prod: same-origin via nginx /.well-known/mercure (avoids cross-subdomain CORS).
+  const isLoopbackHost = (host: string) =>
+    host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+
+  /**
+   * On Android/LAN the WebView loads from the PC's LAN IP, but env/ticket still
+   * point at localhost — rewrite so EventSource reaches the hub on the phone.
+   */
+  const pickDeviceReachableHost = (): string | null => {
     if (typeof window !== "undefined") {
-      const host = window.location.hostname;
-      if (host && host !== "localhost" && host !== "127.0.0.1") {
-        return `${window.location.origin}/.well-known/mercure`;
+      const pageHost = window.location.hostname;
+      if (pageHost && !isLoopbackHost(pageHost)) {
+        return pageHost;
       }
     }
-    return ticketPayload.hubUrl || "http://localhost:3000/.well-known/mercure";
+    const apiUrl = import.meta.env.VITE_API_URL;
+    if (typeof apiUrl === "string" && apiUrl.trim() !== "") {
+      try {
+        const apiHost = new URL(apiUrl).hostname;
+        if (apiHost && !isLoopbackHost(apiHost)) {
+          return apiHost;
+        }
+      } catch {
+        // ignore invalid VITE_API_URL
+      }
+    }
+    return null;
+  };
+
+  const rewriteHubForDevice = (hubBase: string): string => {
+    const lanHost = pickDeviceReachableHost();
+    if (!lanHost) {
+      return hubBase;
+    }
+    try {
+      const url = new URL(
+        hubBase,
+        typeof window !== "undefined" ? window.location.origin : undefined,
+      );
+      if (isLoopbackHost(url.hostname)) {
+        url.hostname = lanHost;
+      }
+      if (!url.pathname.includes(".well-known/mercure")) {
+        url.pathname = "/.well-known/mercure";
+      }
+      url.search = "";
+      url.hash = "";
+      return url.toString().replace(/\/$/, "");
+    } catch {
+      return `http://${lanHost}:3000/.well-known/mercure`;
+    }
+  };
+
+  const resolveHubBase = (ticketPayload: RealtimeTicket): string => {
+    let hubBase: string;
+    if (import.meta.env.VITE_MERCURE_URL) {
+      hubBase = import.meta.env.VITE_MERCURE_URL;
+    } else if (import.meta.env.DEV) {
+      // Dev (Vite / Tauri): hub URL from the ticket / localhost fallback.
+      // Same-origin /.well-known/mercure only exists behind nginx in production.
+      hubBase = ticketPayload.hubUrl || "http://localhost:3000/.well-known/mercure";
+    } else if (typeof window !== "undefined") {
+      const host = window.location.hostname;
+      if (host && !isLoopbackHost(host)) {
+        // Prod: same-origin via nginx /.well-known/mercure.
+        hubBase = `${window.location.origin}/.well-known/mercure`;
+      } else {
+        hubBase = ticketPayload.hubUrl || "http://localhost:3000/.well-known/mercure";
+      }
+    } else {
+      hubBase = ticketPayload.hubUrl || "http://localhost:3000/.well-known/mercure";
+    }
+    return rewriteHubForDevice(hubBase);
   };
 
   const buildHubUrl = (ticketPayload: RealtimeTicket) => {

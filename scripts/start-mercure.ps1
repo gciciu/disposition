@@ -33,6 +33,24 @@ Get-Content $EnvFile | ForEach-Object {
     Set-Item -Path "Env:$key" -Value $value
 }
 
+# Private-network inbound so Android on LAN can open EventSource to :3000.
+try {
+    $ruleName = "Delivery Mercure 3000"
+    if (-not (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue)) {
+        New-NetFirewallRule `
+            -DisplayName $ruleName `
+            -Direction Inbound `
+            -Protocol TCP `
+            -LocalPort 3000 `
+            -Action Allow `
+            -Profile Private,Domain `
+            -ErrorAction Stop | Out-Null
+        Write-Host "Firewall: allowed inbound TCP 3000 ($ruleName)"
+    }
+} catch {
+    Write-Host "Firewall: could not add TCP 3000 rule (run as Admin if Android LAN fails)"
+}
+
 Set-Location $Dir
 Write-Host "Mercure listening on $($env:SERVER_NAME) (Ctrl+C to stop)"
 & $Exe run --config Caddyfile

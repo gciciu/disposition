@@ -90,6 +90,11 @@ export function useRealtime(options = {}) {
     if (import.meta.env.VITE_MERCURE_URL) {
       return import.meta.env.VITE_MERCURE_URL
     }
+    // Dev (Vite / LAN IP): always use the hub URL from the ticket.
+    // Same-origin /.well-known/mercure only exists behind nginx in production.
+    if (import.meta.env.DEV) {
+      return ticketPayload?.hubUrl || 'http://localhost:3000/.well-known/mercure'
+    }
     // Prod: same-origin via nginx /.well-known/mercure (avoids cross-subdomain CORS).
     if (typeof window !== 'undefined') {
       const host = window.location.hostname

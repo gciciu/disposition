@@ -93,12 +93,15 @@ class DriverRealtimePublisher
 
         $arrivalTimes = $route->computeArrivalTimes();
 
+        // List-level route fields only: clients patch data.order into the open
+        // route. Shipping the full orders[] array on every update is too heavy
+        // for cron announcement batches (dozens of ~100KB payloads).
         $this->publish(
             $this->topicsForRoute($route),
             $event,
             [
                 'order' => $order->toArray($arrivalTimes[$order->getId()] ?? null),
-                'route' => $route->toArray(),
+                'route' => $route->toListArray(),
             ],
         );
     }

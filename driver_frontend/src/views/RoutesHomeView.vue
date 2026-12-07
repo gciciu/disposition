@@ -276,7 +276,8 @@ const syncRouteListItem = (route: RouteDetail) => {
 };
 
 type RealtimePayload = {
-  route?: RouteDetail;
+  /** List fields always; orders[] only on full route.* events. */
+  route?: Partial<RouteDetail> & Pick<RouteDetail, "id">;
   order?: RouteOrder;
 };
 
@@ -432,13 +433,22 @@ const applyRealtimePayload = (event: string, raw: unknown) => {
     return;
   }
 
+  const currentOrders = Array.isArray(detail.value.orders) ? detail.value.orders : [];
+  const nextOrders = Array.isArray(data.route.orders)
+    ? [...data.route.orders]
+    : [...currentOrders];
+
   if (
     event === "route.started" ||
     event === "route.completed" ||
     event === "route.continued" ||
     event === "route.delayed"
   ) {
-    applyRouteDetailUpdate(data.route);
+    applyRouteDetailUpdate({
+      ...detail.value,
+      ...data.route,
+      orders: nextOrders,
+    });
     return;
   }
 
@@ -447,18 +457,20 @@ const applyRealtimePayload = (event: string, raw: unknown) => {
     event === "order.refused" ||
     event === "order.updated"
   ) {
-    const next: RouteDetail = { ...data.route };
-    if (data.order?.id != null && Array.isArray(next.orders)) {
-      const orderIndex = next.orders.findIndex((item) => sameId(item.id, data.order?.id));
+    if (data.order?.id != null) {
+      const orderIndex = nextOrders.findIndex((item) => sameId(item.id, data.order?.id));
       if (orderIndex !== -1) {
-        next.orders = [...next.orders];
-        next.orders[orderIndex] = {
-          ...next.orders[orderIndex],
+        nextOrders[orderIndex] = {
+          ...nextOrders[orderIndex],
           ...data.order,
         };
       }
     }
-    applyRouteDetailUpdate(next);
+    applyRouteDetailUpdate({
+      ...detail.value,
+      ...data.route,
+      orders: nextOrders,
+    });
   }
 };
 
