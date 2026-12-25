@@ -17,3 +17,9 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Android driver release signing (never commit)
+*.jks
+*.keystore
+driver_frontend/src-tauri/gen/android/keystore.properties
+driver_frontend/src-tauri/gen/android/local.properties

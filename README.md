@@ -15,6 +15,16 @@ Stack:
 - MySQL 8 (native)
 - Rust (for `npm run tauri dev`)
 
+### Driver Android APK (production API)
+
+On the Ubuntu machine that already runs this project:
+
+```bash
+bash build-android-driver.sh
+```
+
+The script asks for the production API/Mercure URLs, signing keystore, version and publish options, checks/installs the Android build toolchain, writes stages to `build-android-driver.log` (cleared on every start), and can copy the signed APK to `backend/var/driver/driver.apk`.
+
 ### Ubuntu local-dev installer
 
 On a clean (or existing) Ubuntu machine, download and run the bootstrap script. It creates a folder **next to the script**, clones the repo from GitHub, installs packages, asks for settings (`GOOGLE_MAPS_API_KEY`, DB, optional super-admin), then can start all dev processes:
