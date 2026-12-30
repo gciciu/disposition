@@ -4,9 +4,15 @@ import { useI18n } from "vue-i18n";
 import type { DelayNotifyOrder } from "../api";
 
 const props = defineProps<{
-  delayMinutes: number;
+  delayMinutes?: number;
   orders: DelayNotifyOrder[];
   submitting?: boolean;
+  title?: string;
+  subtitle?: string | ((count: number) => string);
+  confirmLabel?: string;
+  sendingLabel?: string;
+  cancelLabel?: string;
+  selectAllLabel?: string;
 }>();
 
 const emit = defineEmits<{
@@ -62,6 +68,34 @@ const canConfirm = computed(
   () => !props.submitting && selectedCount.value > 0,
 );
 
+const titleText = computed(
+  () => props.title || t("delivery.delayNotifyTitle"),
+);
+const subtitleText = computed(() => {
+  if (typeof props.subtitle === "function") {
+    return props.subtitle(selectedCount.value);
+  }
+  if (props.subtitle) {
+    return props.subtitle;
+  }
+  return t("delivery.delayNotifySubtitle", {
+    minutes: props.delayMinutes ?? 0,
+    count: selectedCount.value,
+  });
+});
+const confirmText = computed(
+  () => props.confirmLabel || t("delivery.delayNotifyConfirm"),
+);
+const sendingText = computed(
+  () => props.sendingLabel || t("delivery.delayNotifySending"),
+);
+const cancelText = computed(
+  () => props.cancelLabel || t("delivery.delayNotifySkip"),
+);
+const selectAllText = computed(
+  () => props.selectAllLabel || t("delivery.delayNotifySelectAll"),
+);
+
 const onConfirm = () => {
   if (!canConfirm.value) {
     return;
@@ -73,15 +107,8 @@ const onConfirm = () => {
 <template>
   <div class="sheet-backdrop" @click.self="!submitting && emit('cancel')">
     <div class="sheet" role="dialog" aria-modal="true">
-      <p class="sheet__title">{{ t("delivery.delayNotifyTitle") }}</p>
-      <p class="sheet__subtitle">
-        {{
-          t("delivery.delayNotifySubtitle", {
-            minutes: delayMinutes,
-            count: selectedCount,
-          })
-        }}
-      </p>
+      <p class="sheet__title">{{ titleText }}</p>
+      <p class="sheet__subtitle">{{ subtitleText }}</p>
 
       <ul class="delay-notify-list">
         <li>
@@ -92,11 +119,11 @@ const onConfirm = () => {
               :checked="allSelected"
               :indeterminate.prop="someSelected"
               :disabled="submitting || orders.length === 0"
-              :aria-label="t('delivery.delayNotifySelectAll')"
+              :aria-label="selectAllText"
               @change="toggleAll"
             />
             <span class="delay-notify-list__header-label">
-              {{ t("delivery.delayNotifySelectAll") }}
+              {{ selectAllText }}
             </span>
           </label>
         </li>
@@ -128,11 +155,7 @@ const onConfirm = () => {
         :disabled="!canConfirm"
         @click="onConfirm"
       >
-        {{
-          submitting
-            ? t("delivery.delayNotifySending")
-            : t("delivery.delayNotifyConfirm")
-        }}
+        {{ submitting ? sendingText : confirmText }}
       </button>
       <button
         class="btn btn--ghost sheet__action"
@@ -140,7 +163,7 @@ const onConfirm = () => {
         :disabled="submitting"
         @click="emit('cancel')"
       >
-        {{ t("delivery.delayNotifySkip") }}
+        {{ cancelText }}
       </button>
     </div>
   </div>

@@ -12,8 +12,10 @@ import {
   saveCourierCommentRequest,
   type CourierComment,
   sendAnnouncementRequest,
+  sendAnnouncementsRequest,
   sendDelayNotificationsRequest,
   startRouteRequest,
+  type AnnouncementNotifyOrder,
   type DelayNotifyPayload,
   type DeliveryMethod,
   type ProofType,
@@ -73,6 +75,8 @@ const photoInput = ref<HTMLInputElement | null>(null);
 const sendingAnnouncementId = ref<number | null>(null);
 const delayNotify = ref<DelayNotifyPayload | null>(null);
 const sendingDelayNotify = ref(false);
+const announcementNotify = ref<AnnouncementNotifyOrder[] | null>(null);
+const sendingAnnouncementNotify = ref(false);
 /** Ignore realtime echo after a local arrival adjust (prompt comes from API). */
 let skipRealtimeDelayPromptUntil = 0;
 
@@ -97,6 +101,122 @@ const visibleRoutes = computed(() =>
 );
 
 const hasRoutes = computed(() => visibleRoutes.value.length > 0);
+
+const parseDateKey = (value: string) => {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) {
+    return null;
+  }
+  return { year, month, day };
+};
+
+const formatDateKey = (year: number, month: number, day: number) =>
+  `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+const addDaysToDateKey = (value: string, days: number) => {
+  const parsed = parseDateKey(value);
+  if (!parsed) {
+    return value;
+  }
+  const date = new Date(parsed.year, parsed.month - 1, parsed.day + days);
+  return formatDateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
+};
+
+/** Monday of the Mon–Fri work week that contains this calendar day. */
+const workWeekStartKey = (value: string) => {
+  const parsed = parseDateKey(value);
+  if (!parsed) {
+    return value;
+  }
+  const date = new Date(parsed.year, parsed.month - 1, parsed.day);
+  const weekday = date.getDay(); // 0=Sun … 6=Sat
+  const daysFromMonday = weekday === 0 ? 6 : weekday - 1;
+  date.setDate(date.getDate() - daysFromMonday);
+  return formatDateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
+};
+
+/** Same window start as the driver routes API: current week, or next Monday on Sat/Sun. */
+const currentDriverWeekStartKey = () => {
+  const today = localTodayKey();
+  const parsed = parseDateKey(today);
+  if (!parsed) {
+    return today;
+  }
+  const date = new Date(parsed.year, parsed.month - 1, parsed.day);
+  const weekday = date.getDay();
+  if (weekday === 6) {
+    date.setDate(date.getDate() + 2);
+  } else if (weekday === 0) {
+    date.setDate(date.getDate() + 1);
+  } else if (weekday !== 1) {
+    date.setDate(date.getDate() - (weekday - 1));
+  }
+  return formatDateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
+};
+
+const isoWeekNumber = (value: string) => {
+  const parsed = parseDateKey(value);
+  if (!parsed) {
+    return 0;
+  }
+  const date = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day));
+  const dayNum = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  return Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+};
+
+const formatShortDate = (value: string) => {
+  const parsed = parseDateKey(value);
+  if (!parsed) {
+    return value;
+  }
+  try {
+    return new Date(parsed.year, parsed.month - 1, parsed.day).toLocaleDateString(
+      locale.value,
+      { day: "2-digit", month: "2-digit" },
+    );
+  } catch {
+    return value;
+  }
+};
+
+const formatWeekSeparator = (weekStart: string) => {
+  const weekEnd = addDaysToDateKey(weekStart, 4);
+  const range = `${formatShortDate(weekStart)} – ${formatShortDate(weekEnd)}`;
+  const week = isoWeekNumber(weekStart);
+  const currentWeekStart = currentDriverWeekStartKey();
+  if (weekStart === currentWeekStart) {
+    return t("routes.thisWeekRange", { week, range });
+  }
+  if (weekStart === addDaysToDateKey(currentWeekStart, 7)) {
+    return t("routes.nextWeekRange", { week, range });
+  }
+  return t("routes.weekRange", { week, range });
+};
+
+const visibleRouteWeeks = computed(() => {
+  const groups = new Map<string, RouteListItem[]>();
+  for (const route of visibleRoutes.value) {
+    const weekStart = route.scheduledDate
+      ? workWeekStartKey(route.scheduledDate)
+      : "unscheduled";
+    const list = groups.get(weekStart) ?? [];
+    list.push(route);
+    groups.set(weekStart, list);
+  }
+
+  return [...groups.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([weekStart, weekRoutes]) => ({
+      weekStart,
+      routes: weekRoutes,
+      label:
+        weekStart === "unscheduled"
+          ? t("routes.title")
+          : formatWeekSeparator(weekStart),
+    }));
+});
 
 const selectedOrder = computed(() => {
   if (!detail.value || selectedOrderId.value === null) {
@@ -252,6 +372,32 @@ const canFinishRoute = computed(
     isSelectedRouteDueOrOverdue.value &&
     isRouteStarted.value &&
     !isRouteCompleted.value,
+);
+const pendingAnnouncementOrders = computed((): AnnouncementNotifyOrder[] => {
+  if (!detail.value || isRouteCompleted.value) {
+    return [];
+  }
+  return detail.value.orders
+    .filter(
+      (order) =>
+        !isClosed(order) &&
+        hasCustomerEmail(order) &&
+        !announcementSent(order),
+    )
+    .map((order) => ({
+      id: order.id,
+      position: order.position,
+      clientName: order.clientName,
+      email: order.email?.trim() || "",
+      address: displayAddress(order),
+      arrivalTime: order.arrivalTime,
+    }));
+});
+const canBulkAnnounce = computed(
+  () =>
+    Boolean(detail.value) &&
+    !isRouteCompleted.value &&
+    pendingAnnouncementOrders.value.length > 0,
 );
 
 const syncRouteListItem = (route: RouteDetail) => {
@@ -878,6 +1024,57 @@ const confirmDelayNotify = async (orderIds: number[]) => {
   }
 };
 
+const announcementNotifySubtitle = (count: number) =>
+  t("routes.bulkAnnouncementSubtitle", { count });
+
+const openAnnouncementNotify = () => {
+  if (
+    !canBulkAnnounce.value ||
+    sendingAnnouncementNotify.value ||
+    delayNotify.value ||
+    arrivalEditOrder.value
+  ) {
+    return;
+  }
+  announcementNotify.value = pendingAnnouncementOrders.value;
+};
+
+const closeAnnouncementNotify = () => {
+  if (sendingAnnouncementNotify.value) {
+    return;
+  }
+  announcementNotify.value = null;
+};
+
+const confirmAnnouncementNotify = async (orderIds: number[]) => {
+  const routeId = selectedId.value;
+  if (
+    routeId === null ||
+    !announcementNotify.value ||
+    sendingAnnouncementNotify.value ||
+    orderIds.length === 0
+  ) {
+    return;
+  }
+
+  sendingAnnouncementNotify.value = true;
+  error.value = "";
+  try {
+    const data = await sendAnnouncementsRequest(routeId, orderIds);
+    applyRouteDetailUpdate(data.route, { fromLocalAdjust: true });
+    const failed = data.results.filter((item) => item.status === "failed");
+    announcementNotify.value = null;
+    if (failed.length > 0) {
+      error.value = t("routes.bulkAnnouncementPartial");
+    }
+  } catch (e) {
+    error.value = displayApiError(e, t, "routes.bulkAnnouncementFailed");
+    void reloadOpenRoute({ silent: true });
+  } finally {
+    sendingAnnouncementNotify.value = false;
+  }
+};
+
 const openMaps = async () => {
   const url = detail.value?.mapsUrl;
   if (!url || !canOpenMaps.value) {
@@ -1157,56 +1354,65 @@ watch(
 
     <template v-else-if="selectedId === null">
       <div class="route-list">
-        <div
-          v-for="route in visibleRoutes"
-          :key="route.id"
-          class="route-card"
-          :class="{ 'route-card--today': isTodayScheduled(route.scheduledDate) }"
-          role="button"
-          tabindex="0"
-          @click="openRoute(route.id)"
-          @keydown.enter.prevent="openRoute(route.id)"
+        <section
+          v-for="week in visibleRouteWeeks"
+          :key="week.weekStart"
+          class="route-week"
         >
-          <div v-if="route.scheduledDate" class="route-card__date">
-            <span>{{ formatScheduledDate(route.scheduledDate) }}</span>
-            <span
-              v-if="isTodayScheduled(route.scheduledDate)"
-              class="route-card__today-badge"
-            >
-              {{ t("routes.today") }}
-            </span>
+          <div class="route-week__separator" role="separator">
+            <span>{{ week.label }}</span>
           </div>
-          <div class="route-card__title">{{ route.name }}</div>
-          <div class="route-card__meta">
-            <span>{{ t("routes.ordersCount", { count: route.orderCount }) }}</span>
-            <span v-if="route.scheduledStartTime">
-              {{ t("routes.scheduledStartTime", { time: route.scheduledStartTime }) }}
-            </span>
-            <span v-if="route.startedAt">
-              {{ t("routes.startedAt", { time: formatClockTime(route.startedAt) }) }}
-            </span>
-            <span v-if="route.totalDurationText">
-              {{ route.totalDurationText }}
-              <template v-if="route.totalDistanceText">
-                · {{ route.totalDistanceText }}
-              </template>
-            </span>
-            <span v-if="route.completedAt" class="route-card__status">
-              {{ t("routes.completed") }}
-            </span>
-          </div>
-          <button
-            v-if="canContinueRoute(route)"
-            class="btn btn--primary btn--compact route-card__continue"
-            type="button"
-            :disabled="continuing || starting || finishing || submitting"
-            @click="openContinueConfirm(route, $event)"
+          <div
+            v-for="route in week.routes"
+            :key="route.id"
+            class="route-card"
+            :class="{ 'route-card--today': isTodayScheduled(route.scheduledDate) }"
+            role="button"
+            tabindex="0"
+            @click="openRoute(route.id)"
+            @keydown.enter.prevent="openRoute(route.id)"
           >
-            {{ continuing && continueRouteTarget?.id === route.id
-              ? t("routes.continuing")
-              : t("routes.continue") }}
-          </button>
-        </div>
+            <div v-if="route.scheduledDate" class="route-card__date">
+              <span>{{ formatScheduledDate(route.scheduledDate) }}</span>
+              <span
+                v-if="isTodayScheduled(route.scheduledDate)"
+                class="route-card__today-badge"
+              >
+                {{ t("routes.today") }}
+              </span>
+            </div>
+            <div class="route-card__title">{{ route.name }}</div>
+            <div class="route-card__meta">
+              <span>{{ t("routes.ordersCount", { count: route.orderCount }) }}</span>
+              <span v-if="route.scheduledStartTime">
+                {{ t("routes.scheduledStartTime", { time: route.scheduledStartTime }) }}
+              </span>
+              <span v-if="route.startedAt">
+                {{ t("routes.startedAt", { time: formatClockTime(route.startedAt) }) }}
+              </span>
+              <span v-if="route.totalDurationText">
+                {{ route.totalDurationText }}
+                <template v-if="route.totalDistanceText">
+                  · {{ route.totalDistanceText }}
+                </template>
+              </span>
+              <span v-if="route.completedAt" class="route-card__status">
+                {{ t("routes.completed") }}
+              </span>
+            </div>
+            <button
+              v-if="canContinueRoute(route)"
+              class="btn btn--primary btn--compact route-card__continue"
+              type="button"
+              :disabled="continuing || starting || finishing || submitting"
+              @click="openContinueConfirm(route, $event)"
+            >
+              {{ continuing && continueRouteTarget?.id === route.id
+                ? t("routes.continuing")
+                : t("routes.continue") }}
+            </button>
+          </div>
+        </section>
       </div>
     </template>
 
@@ -1246,6 +1452,21 @@ watch(
             @click="openStartConfirm"
           >
             {{ starting ? t("routes.starting") : t("routes.start") }}
+          </button>
+          <button
+            v-if="canBulkAnnounce"
+            class="btn btn--secondary btn--compact"
+            type="button"
+            :disabled="
+              sendingAnnouncementNotify || starting || submitting || finishing
+            "
+            @click="openAnnouncementNotify"
+          >
+            {{
+              sendingAnnouncementNotify
+                ? t("routes.bulkAnnouncementSending")
+                : t("routes.bulkAnnouncement")
+            }}
           </button>
           <button
             v-if="canFinishRoute"
@@ -1699,6 +1920,20 @@ watch(
       :submitting="sendingDelayNotify"
       @confirm="confirmDelayNotify"
       @cancel="closeDelayNotify"
+    />
+
+    <DelayNotifySheet
+      v-if="announcementNotify"
+      :orders="announcementNotify"
+      :submitting="sendingAnnouncementNotify"
+      :title="t('routes.bulkAnnouncementTitle')"
+      :subtitle="announcementNotifySubtitle"
+      :confirm-label="t('routes.bulkAnnouncementConfirm')"
+      :sending-label="t('routes.bulkAnnouncementSending')"
+      :cancel-label="t('routes.bulkAnnouncementCancel')"
+      :select-all-label="t('routes.bulkAnnouncementSelectAll')"
+      @confirm="confirmAnnouncementNotify"
+      @cancel="closeAnnouncementNotify"
     />
 
     <ConfirmActionSheet

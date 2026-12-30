@@ -618,3 +618,20 @@ export function sendDelayNotificationsRequest(
     body: JSON.stringify({ orderIds, delayMinutes }),
   });
 }
+
+export type AnnouncementNotifyOrder = DelayNotifyOrder;
+
+export function sendAnnouncementsRequest(routeId: number, orderIds: number[]) {
+  return request<{
+    route: RouteDetail;
+    results: Array<{
+      orderId: number;
+      status: string;
+      to?: string | null;
+      reason?: string | null;
+    }>;
+  }>(`/api/driver/routes/${routeId}/announcements`, {
+    method: "POST",
+    body: JSON.stringify({ orderIds }),
+  });
+}

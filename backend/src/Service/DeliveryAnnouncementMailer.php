@@ -4,6 +4,7 @@ namespace App\Service;
 
 use App\Entity\DeliveryOrder;
 use App\Entity\DeliveryRoute;
+use App\Util\AnnouncementDeliveryWhen;
 use App\Util\AnnouncementTimeWindow;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -81,21 +82,24 @@ class DeliveryAnnouncementMailer
 
         $timeWindow = $this->resolveTimeWindow($arrivalTime);
         $driverName = $this->formatDriverName($driverDisplayName);
+        $deliveryWhen = AnnouncementDeliveryWhen::phrase($route->getScheduledDate());
         $pickupOnly = $order->isPickupOnly();
 
         if ($pickupOnly) {
             $htmlBody = $this->twig->render('email/pickup_announcement.html.twig', [
                 'driver_name' => $driverName,
                 'time_window' => $timeWindow,
+                'delivery_when' => $deliveryWhen,
             ]);
-            $textBody = $this->buildPickupTextBody($driverName, $timeWindow);
+            $textBody = $this->buildPickupTextBody($driverName, $timeWindow, $deliveryWhen);
             $baseSubject = self::SUBJECT_PICKUP;
         } else {
             $htmlBody = $this->twig->render('email/delivery_announcement.html.twig', [
                 'driver_name' => $driverName,
                 'time_window' => $timeWindow,
+                'delivery_when' => $deliveryWhen,
             ]);
-            $textBody = $this->buildTextBody($driverName, $timeWindow);
+            $textBody = $this->buildTextBody($driverName, $timeWindow, $deliveryWhen);
             $baseSubject = self::SUBJECT;
         }
 
@@ -166,12 +170,12 @@ class DeliveryAnnouncementMailer
         return 'Herr '.$name;
     }
 
-    private function buildTextBody(string $driverName, string $timeWindow): string
+    private function buildTextBody(string $driverName, string $timeWindow, string $deliveryWhen): string
     {
         return "Sehr geehrte Damen und Herren,\n\n"
             ."vielen Dank für Ihre Bestellung bei myspiegel.de\n\n"
             .'Mein Name ist '.$driverName.' und ich bin für die Auslieferung Ihrer bestellten Ware verantwortlich.'
-            ."\nIch werde voraussichtlich morgen zwischen ".$timeWindow." Uhr Ihre Ware anliefern.\n\n"
+            ."\nIch werde voraussichtlich ".$deliveryWhen.' zwischen '.$timeWindow." Uhr Ihre Ware anliefern.\n\n"
             .'Sollten Sie nicht vor Ort sein, können wir die Ware gerne bei einem Nachbarn abgeben'
             ." oder an einem sicheren Ort abstellen. In diesem Fall bitte ich um eine kurze Rückinfo"
             ." Ihrerseits als Antwort auf diese Mail.\n\n"
@@ -181,12 +185,12 @@ class DeliveryAnnouncementMailer
             ."Vielen Dank für Ihr Verständnis.\n";
     }
 
-    private function buildPickupTextBody(string $driverName, string $timeWindow): string
+    private function buildPickupTextBody(string $driverName, string $timeWindow, string $deliveryWhen): string
     {
         return "Sehr geehrte Damen und Herren,\n\n"
             ."vielen Dank für Ihre Bestellung bei myspiegel.de\n"
             .'Mein Name ist '.$driverName.' und ich bin für die Abholung Ihrer bestellten Ware verantwortlich.'
-            ."\nIch werde voraussichtlich Morgen zwischen ".$timeWindow." Uhr Ihre Ware abholen.\n\n"
+            ."\nIch werde voraussichtlich ".$deliveryWhen.' zwischen '.$timeWindow." Uhr Ihre Ware abholen.\n\n"
             .'Sollten Sie nicht vor Ort sein, können Sie die abzuholende Ware gerne bei einem Nachbarn'
             .' zwischenlagern oder an einem sicheren Ort bei sich zu Hause deponieren.'
             ." In diesem Fall bitte ich um eine kurze Rückinfo Ihrerseits als Antwort auf diese Mail.\n\n"

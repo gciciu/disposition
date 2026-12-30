@@ -38,14 +38,14 @@ class DeliveryRouteRepository extends ServiceEntityRepository
     }
 
     /**
-     * Courier-facing list: routes for the current work week (Mon–Fri).
-     * On Sat/Sun returns the upcoming week.
+     * Courier-facing list: current work week (Mon–Fri) plus all later scheduled routes.
+     * On Sat/Sun the window starts at the upcoming Monday.
      * Completed routes from previous days are omitted; today's completed stay
      * so the driver can reopen ("continue") them.
      *
      * @return list<DeliveryRoute>
      */
-    public function findAssignedToCourierForCurrentWeek(Courier $courier): array
+    public function findAssignedToCourierFromCurrentWeek(Courier $courier): array
     {
         $today = BusinessTime::today();
         $dayOfWeek = (int) $today->format('N'); // 1=Mon … 7=Sun
@@ -59,17 +59,13 @@ class DeliveryRouteRepository extends ServiceEntityRepository
             $weekStart = $today->modify(sprintf('-%d days', $dayOfWeek - 1));
         }
 
-        $weekEnd = $weekStart->modify('+4 days');
-
         return $this->createQueryBuilder('r')
             ->andWhere('r.courier = :courier')
             ->andWhere('r.scheduledDate IS NOT NULL')
             ->andWhere('r.scheduledDate >= :from')
-            ->andWhere('r.scheduledDate <= :to')
             ->andWhere('r.completedAt IS NULL OR r.scheduledDate >= :today')
             ->setParameter('courier', $courier)
             ->setParameter('from', $weekStart)
-            ->setParameter('to', $weekEnd)
             ->setParameter('today', $today)
             ->orderBy('r.scheduledDate', 'ASC')
             ->getQuery()

@@ -60,7 +60,7 @@ class DriverRouteController extends AbstractController
 
         $items = array_map(
             static fn (DeliveryRoute $route): array => $route->toListArray(),
-            $this->routes->findAssignedToCourierForCurrentWeek($courier),
+            $this->routes->findAssignedToCourierFromCurrentWeek($courier),
         );
 
         return $this->json(['routes' => $items]);
@@ -594,6 +594,118 @@ class DriverRouteController extends AbstractController
                     'status' => $sendResult['status'],
                     'to' => $sendResult['to'] ?? null,
                 ];
+            }
+
+            return $this->json([
+                'route' => $route->toArray(),
+                'results' => $results,
+            ]);
+        } catch (HttpExceptionInterface $e) {
+            return $this->json(['error' => $e->getMessage()], $e->getStatusCode());
+        }
+    }
+
+    /**
+     * Send Lieferankündigung emails to selected pending stops that have not
+     * received a current announcement yet (manual fallback when cron did not run).
+     */
+    #[Route(
+        '/{id}/announcements',
+        name: 'api_driver_routes_announcements',
+        methods: ['POST'],
+        requirements: ['id' => '\d+'],
+    )]
+    public function sendAnnouncements(int $id, Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        try {
+            $courier = $this->requireCourier($user);
+            if ($courier instanceof JsonResponse) {
+                return $courier;
+            }
+
+            $route = $this->routes->findOneAssignedToCourier($id, $courier);
+            if (!$route instanceof DeliveryRoute) {
+                return $this->json(['error' => 'Route not found'], Response::HTTP_NOT_FOUND);
+            }
+
+            if ($route->isCompleted()) {
+                return $this->json(['error' => 'Route is already completed'], Response::HTTP_CONFLICT);
+            }
+
+            $payload = $this->readJsonPayload($request);
+            $orderIdsRaw = $payload['orderIds'] ?? null;
+            if (!\is_array($orderIdsRaw) || [] === $orderIdsRaw) {
+                return $this->json(['error' => 'orderIds must be a non-empty array'], Response::HTTP_BAD_REQUEST);
+            }
+
+            $ordersById = [];
+            foreach ($route->getOrders() as $order) {
+                if (null !== $order->getId()) {
+                    $ordersById[$order->getId()] = $order;
+                }
+            }
+
+            $route->captureMissingAnnouncementContexts();
+
+            $results = [];
+            foreach ($orderIdsRaw as $index => $orderIdRaw) {
+                $orderId = filter_var($orderIdRaw, \FILTER_VALIDATE_INT);
+                if (false === $orderId) {
+                    return $this->json(
+                        ['error' => sprintf('orderIds[%s] must be an integer', $index)],
+                        Response::HTTP_BAD_REQUEST,
+                    );
+                }
+                $order = $ordersById[$orderId] ?? null;
+                if (!$order instanceof DeliveryOrder) {
+                    return $this->json(
+                        ['error' => sprintf('Order %d not found on this route', $orderId)],
+                        Response::HTTP_NOT_FOUND,
+                    );
+                }
+
+                if ($order->getStatus()->isFinal()) {
+                    $results[] = [
+                        'orderId' => $orderId,
+                        'status' => 'skipped',
+                        'to' => null,
+                        'reason' => 'Order is already finished',
+                    ];
+                    continue;
+                }
+
+                $sendResult = $this->announcementMailer->sendForOrder($order, false);
+                $results[] = [
+                    'orderId' => $orderId,
+                    'status' => $sendResult['status'],
+                    'to' => $sendResult['to'] ?? null,
+                    'reason' => $sendResult['reason'] ?? null,
+                ];
+            }
+
+            $sentCount = 0;
+            $failedCount = 0;
+            foreach ($results as $result) {
+                if ('sent' === $result['status']) {
+                    ++$sentCount;
+                } elseif ('failed' === $result['status']) {
+                    ++$failedCount;
+                }
+            }
+
+            if (0 === $sentCount) {
+                $reason = $results[0]['reason'] ?? 'Could not send delivery announcements';
+
+                return $this->json(
+                    [
+                        'error' => \is_string($reason) && '' !== $reason
+                            ? $reason
+                            : 'Could not send delivery announcements',
+                        'route' => $route->toArray(),
+                        'results' => $results,
+                    ],
+                    $failedCount > 0 ? Response::HTTP_BAD_REQUEST : Response::HTTP_CONFLICT,
+                );
             }
 
             return $this->json([

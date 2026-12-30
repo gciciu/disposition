@@ -434,7 +434,36 @@ body {
 .route-list {
   display: flex;
   flex-direction: column;
+  gap: 1.15rem;
+}
+
+.route-week {
+  display: flex;
+  flex-direction: column;
   gap: 0.85rem;
+}
+
+.route-week__separator {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.route-week__separator::before,
+.route-week__separator::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--border) 70%, var(--muted));
+}
+
+.route-week__separator span {
+  flex-shrink: 0;
 }
 
 .route-card {
